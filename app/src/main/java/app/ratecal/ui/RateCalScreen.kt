@@ -877,7 +877,13 @@ internal fun MainButton(text: String, modifier: Modifier = Modifier, enabled: Bo
 }
 
 @Composable
-private fun switchColors() = SwitchDefaults.colors(checkedTrackColor = EventAccent, checkedThumbColor = Color(0xFF12141A))
+private fun switchColors() = SwitchDefaults.colors(
+    checkedTrackColor = EventAccent,
+    checkedThumbColor = Color(0xFF12141A),
+    uncheckedTrackColor = Color(0xFF343844),
+    uncheckedThumbColor = Color(0xFFC9CDD4),
+    uncheckedBorderColor = Color(0xFF4A5060),
+)
 
 @Composable
 internal fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChecked: (Boolean) -> Unit) {

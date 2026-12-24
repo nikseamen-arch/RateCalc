@@ -58,10 +58,11 @@ object AutoRefresh {
 
     fun shouldFetchRates(snapshot: Snapshot, newDay: Boolean = false): Boolean {
         val policy = snapshot.refresh.normalized()
-        if (night(policy)) return false
         if (policy.intervalMinutes <= 0) return false
-        if (newDay) return true
+        // With nothing to show yet, the night pause would only leave dashes until the morning.
         val updated = snapshot.updatedAtMillis ?: return true
+        if (night(policy)) return false
+        if (newDay) return true
         return System.currentTimeMillis() - updated !in 0 until policy.intervalMinutes * 60_000L
     }
 

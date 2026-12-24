@@ -76,6 +76,14 @@ class Version33Test {
         }
     }
 
+    @Test fun firstLoadIgnoresNightPause() {
+        val allDay = RefreshPolicy(nightFrom = 0, nightUntil = 1439)
+        val empty = Snapshot.Empty.copy(refresh = allDay)
+        assertTrue(app.ratecal.work.AutoRefresh.shouldFetchRates(empty))
+        assertFalse(app.ratecal.work.AutoRefresh.shouldFetchRates(empty.copy(updatedAtMillis = 1L, refresh = allDay.copy(nightUntil = 1440 - 1))) &&
+            java.time.LocalTime.now().toSecondOfDay() / 60 < 1439)
+    }
+
     @Test fun statusRoundTrip() {
         val status = SourceStatus(SourceHealth.PARTIAL, "Нет данных: GBP/RUB")
         assertEquals(status, SourceStatus.decode(status.encode()))

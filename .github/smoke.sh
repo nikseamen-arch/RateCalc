@@ -25,5 +25,29 @@ tabs phone 190
 adb shell wm size 2000x1900
 tabs fold 190
 adb shell wm size reset
+# Live rates and the three widgets
+tap() { # text, optional occurrence
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true
+  adb pull -q /sdcard/u.xml u.xml >/dev/null 2>&1 || true
+  xy=$(python3 .github/find.py u.xml "$1" "${2:-0}") || { echo "::warning::no '$1' on screen"; return 0; }
+  adb shell input tap $xy
+}
+adb shell am force-stop $P
+adb shell am start -W -n $P/app.ratecal.MainActivity
+sleep 15; shot live-cbr
+tap "Мосбиржа"; sleep 12; shot live-moex
+tap "Yahoo"; sleep 20; shot live-yahoo
+tap "Обновление"; shot live-status
+tap "Курсы"; sleep 2; tap "ЦБ РФ"; sleep 12
+for kind in "Общий" "Календарь" "Курсы"; do
+  tap "Вид"; sleep 2; tap "$kind"; sleep 2
+  for n in 1 2 3 4; do adb shell input swipe 540 1700 540 500 150; done
+  sleep 1; tap "На главный экран"; sleep 5; shot "pin-$kind"
+  tap "Add to home screen"; sleep 4
+  for n in 1 2 3 4; do adb shell input swipe 540 700 540 1800 150; done
+done
+adb shell input keyevent HOME; sleep 5; shot home-1
+adb shell input swipe 900 1000 100 1000 200; shot home-2
+adb shell input swipe 900 1000 100 1000 200; shot home-3
 adb logcat -d > shots/logcat.txt
 if grep -A20 "FATAL EXCEPTION" shots/logcat.txt; then echo "::error::The app crashed"; exit 1; fi
