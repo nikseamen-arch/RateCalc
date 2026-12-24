@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RateCal</string>
+    <string name="widget_name">Курсы и календарь</string>
+    <string name="widget_description">Курсы выбранных валют и календарь текущего месяца</string>
+    <string name="widget_calendar_name">Календарь</string>
+    <string name="widget_calendar_description">Месяц и ближайшие события</string>
+    <string name="widget_rates_name">Курсы валют</string>
+    <string name="widget_rates_description">Курсы, изменение и график за неделю</string>
+    <string name="today">Сегодня</string>
+    <string name="updated_never">Ещё не обновлялось</string>
+    <string name="updated_at">Обновлено %1$s</string>
+    <string name="refresh">Обновить</string>
+    <string name="refreshing">Обновление…</string>
+    <string name="add_pair">Добавить пару</string>
+    <string name="pin_widget">На главный экран</string>
+    <string name="pin_unsupported">Этот лаунчер не умеет закреплять виджет из приложения. Добавьте его долгим нажатием на рабочий стол.</string>
+    <string name="remove">Удалить</string>
+    <string name="base_currency">База</string>
+    <string name="quote_currency">Котировка</string>
+    <string name="pairs_title">Валютные пары</string>
+    <string name="source_note">Курсы ЦБ РФ. Изменение считается от предыдущей публикации: рост зелёным, падение красным.</string>
+    <string name="error_generic">Не удалось обновить курсы. Показаны последние сохранённые.</string>
+    <string name="same_currency">В паре нужны две разные валюты.</string>
+    <string name="preview_caption">Так виджет выглядит на главном экране</string>
+    <string name="row_gap">Интервал строк курса</string>
+    <string name="row_gap_less">Меньше</string>
+    <string name="row_gap_more">Больше</string>
+    <string name="plate_title">Подложка</string>
+    <string name="plate_glass">Стекло</string>
+    <string name="plate_black">Чёрный</string>
+    <string name="plate_white">Белый</string>
+    <string name="plate_alpha">Заливка %1$d%%</string>
+    <string name="colors_title">Цвета</string>
+    <string name="color_up">Рост</string>
+    <string name="color_down">Падение</string>
+    <string name="color_weekend">Выходные</string>
+    <string name="color_divider">Разделитель</string>
+</resources>

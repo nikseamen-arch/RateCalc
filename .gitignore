@@ -1,0 +1,19 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+app/build/
+
+# Signing key and passwords must never get here
+*.jks
+*.keystore
+*.p12
+SIGNING.txt
+KEYSTORE_*
+*.apk
+*.aab

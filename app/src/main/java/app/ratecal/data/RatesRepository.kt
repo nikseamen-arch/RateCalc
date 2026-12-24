@@ -1,0 +1,152 @@
+package app.ratecal.data
+
+import android.content.Context
+import app.ratecal.work.AutoRefresh
+import app.ratecal.work.MorningScheduler
+import app.ratecal.work.RefreshScheduler
+import app.ratecal.widget.WidgetRenderer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+enum class RefreshResult { DONE, SKIPPED, RETRY, ERROR }
+
+class RatesRepository(context: Context) {
+    private val appContext = context.applicationContext
+    private val store = SettingsStore(appContext)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Only one download at a time; saving settings never waits for it. */
+    private val network = Mutex()
+    private val agenda = Mutex()
+    private val loading = MutableStateFlow(false)
+
+    val state: StateFlow<ScreenState> = combine(store.snapshotFlow(), loading) { snapshot, isLoading ->
+        ScreenState(snapshot, isLoading)
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), ScreenState(Snapshot.Empty, false))
+
+    suspend fun peek(): Snapshot = store.readSnapshot()
+
+    suspend fun setSource(source: RateSource) {
+        store.writeSource(source)
+        WidgetRenderer.updateAll(appContext)
+        refresh()
+    }
+
+    suspend fun setFormat(format: DisplayFormat) {
+        store.writeFormat(format)
+        WidgetRenderer.updateAll(appContext)
+    }
+
+    suspend fun setPolicy(policy: RefreshPolicy) {
+        val clean = policy.normalized()
+        store.writePolicy(clean)
+        RefreshScheduler.apply(appContext, clean)
+    }
+
+    suspend fun setEvents(events: EventsPrefs) {
+        store.writeEvents(events)
+        MorningScheduler.apply(appContext, events)
+        refreshEvents()
+    }
+
+    suspend fun refreshEvents(): Boolean {
+        val ok = loadEvents()
+        WidgetRenderer.updateAll(appContext)
+        return ok
+    }
+
+    suspend fun setAppearance(appearance: Appearance) {
+        store.writeAppearance(appearance)
+        WidgetRenderer.updateAll(appContext)
+    }
+
+    suspend fun setLook(kind: WidgetKind, look: WidgetLook) {
+        store.writeLook(kind, look)
+        WidgetRenderer.updateAll(appContext)
+    }
+
+    suspend fun setPairs(pairs: List<CurrencyPair>) {
+        val before = store.readSnapshot().rows.map { it.pair }
+        store.writePairs(pairs)
+        WidgetRenderer.updateAll(appContext)
+        // A new pair may need its own quote or chart.
+        if (pairs.any { it !in before }) refresh()
+    }
+
+    suspend fun restore(raw: String) {
+        store.importSettings(raw)
+        val restored = peek()
+        RefreshScheduler.apply(appContext, restored.refresh)
+        MorningScheduler.apply(appContext, restored.events)
+        refreshEvents()
+        refresh()
+    }
+
+    /** Downloads rates. With [automatic] the schedule and the night pause are respected. */
+    suspend fun refresh(automatic: Boolean = false, newDay: Boolean = false): RefreshResult = withContext(Dispatchers.IO) {
+        network.withLock {
+            val before = store.readSnapshot()
+            val source = before.source
+            val allowed = AutoRefresh.networkAllowed(appContext, before.refresh)
+            if (!allowed || (automatic && !AutoRefresh.shouldFetchRates(before, newDay))) {
+                if (!automatic && !allowed) store.writeError(source, "Для обновления нужен Wi-Fi", sourceFailed = false)
+                return@withLock RefreshResult.SKIPPED
+            }
+            loading.value = true
+            try {
+                val pairs = before.rows.map { it.pair }
+                val book = QuoteClient.fetch(source, pairs.flatMap { listOf(it.base, it.quote) }.toSet())
+                val values = LinkedHashMap<String, Double>()
+                val trends = LinkedHashMap<String, Trend>()
+                for (pair in pairs) {
+                    val value = RateMath.cross(book.rubPerUnit, pair.base, pair.quote)
+                    val previous = RateMath.cross(book.previous, pair.base, pair.quote)
+                    if (value != null) values[pair.label] = value
+                    trends[pair.label] = RateMath.trend(previous, value)
+                }
+                val missing = pairs.filter { it.label !in values }.joinToString { it.label }
+                val reuse = source == RateSource.CBR && book.published != null &&
+                    before.published == book.published && pairs.all { before.history[it.label].orEmpty().size >= 2 }
+                val history = if (reuse) emptyMap() else
+                    RateHistory.load(source, pairs, values, before.history, book.series)
+                val status = when {
+                    missing.isNotEmpty() -> SourceStatus(SourceHealth.PARTIAL, "Нет данных: $missing")
+                    else -> SourceStatus(SourceHealth.OK)
+                }
+                store.writeRefresh(source, book.rubPerUnit, book.previous, values, trends,
+                    System.currentTimeMillis(), book.published, history, status)
+                RefreshResult.DONE
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                val http = Regex("HTTP (\\d+)").matchEntire(error.message.orEmpty())?.groupValues?.get(1)?.toInt()
+                val recoverable = error is java.io.IOException && (http == null || http == 429 || http >= 500)
+                val message = when {
+                    http != null -> "Источник ответил ошибкой $http"
+                    recoverable -> "Нет связи с источником"
+                    else -> "Источник не вернул подходящие котировки"
+                }
+                store.writeError(source, message, sourceFailed = true)
+                if (recoverable) RefreshResult.RETRY else RefreshResult.ERROR
+            } finally {
+                loading.value = false
+                WidgetRenderer.updateAll(appContext)
+            }
+        }
+    }
+
+    private suspend fun loadEvents(): Boolean = agenda.withLock {
+        val prefs = store.readSnapshot().events
+        val loaded = withContext(Dispatchers.IO) { EventsRepository.load(appContext, prefs) }
+        store.writeEventCache(loaded.orEmpty())
+        loaded != null
+    }
+}

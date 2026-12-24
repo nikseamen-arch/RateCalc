@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_text">#FFFFFFFF</color>
+    <color name="widget_weekend">#FFFF4D4D</color>
+    <color name="widget_up">#FF34C759</color>
+    <color name="widget_down">#FFFF3B30</color>
+    <color name="widget_muted">#B3FFFFFF</color>
+    <color name="ic_launcher_background">#FF102433</color>
+</resources>
