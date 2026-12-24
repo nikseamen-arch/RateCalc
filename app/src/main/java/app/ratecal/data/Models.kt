@@ -337,9 +337,10 @@ object ColorTone {
 
     /** The palette colour closest to [color]; used where only prepared drawables are available. */
     fun nearest(color: Int, options: IntArray): Int = options.minBy { option ->
-        listOf(16, 8, 0).sumOf { shift ->
+        // The eye is most sensitive to green and least to blue.
+        listOf(16 to 3, 8 to 6, 0 to 1).sumOf { (shift, weight) ->
             val delta = (option shr shift and 255) - (color shr shift and 255)
-            delta * delta
+            weight * delta * delta
         }
     }
 
