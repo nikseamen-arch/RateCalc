@@ -402,7 +402,7 @@ private fun PairList(snapshot: Snapshot, onPairs: (List<CurrencyPair>) -> Unit) 
         CardBlock {
             order.forEach { pair ->
                 key(pair) {
-                    val row = rows[pair] ?: return@key
+                    val row = rows[pair] ?: RateRow(pair, null, null, Trend.NONE)
                     PairRow(
                         row = row,
                         snapshot = snapshot,
