@@ -21,10 +21,7 @@ tabs() {
     i=$((i + 1))
   done
 }
-tabs phone 190
-adb shell wm size 2000x1900
-tabs fold 190
-adb shell wm size reset
+adb shell settings put global hide_error_dialogs 1
 # Live rates and the three widgets
 tap() { # text, optional occurrence
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true
@@ -49,5 +46,9 @@ done
 adb shell input keyevent HOME; sleep 5; shot home-1
 adb shell input swipe 900 1000 100 1000 200; shot home-2
 adb shell input swipe 900 1000 100 1000 200; shot home-3
+tabs phone 190
+adb shell wm size 2000x1900
+tabs fold 190
+adb shell wm size reset
 adb logcat -d > shots/logcat.txt
 if grep -A20 "FATAL EXCEPTION" shots/logcat.txt; then echo "::error::The app crashed"; exit 1; fi
