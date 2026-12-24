@@ -113,6 +113,7 @@ import app.ratecal.data.RateRow
 import app.ratecal.data.RateSource
 import app.ratecal.data.RefreshPolicy
 import app.ratecal.data.Snapshot
+import app.ratecal.data.SourceChoice
 import app.ratecal.data.SourceHealth
 import app.ratecal.data.SourceStatus
 import app.ratecal.data.Trend
@@ -224,6 +225,7 @@ fun RateCalScreen(viewModel: RateCalViewModel = rateCalViewModel(), openRates: I
                         loading = state.loading,
                         onPolicy = viewModel::setPolicy,
                         onRefresh = viewModel::refresh,
+                        onSource = viewModel::setSourceEnabled,
                     )
                     Page.EVENTS -> EventsPage(
                         prefs = events,
@@ -358,7 +360,7 @@ private fun RatesPage(
     val sourceBlock: @Composable ColumnScope.() -> Unit = {
         Section("Источник") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(RateSource.CBR, RateSource.MOEX, RateSource.YAHOO).forEach { item ->
+                SourceChoice.all.filter { it !in snapshot.sourcesOff }.forEach { item ->
                     Pill(item.title, snapshot.source == item) { if (snapshot.source != item) onSource(item) }
                 }
             }
@@ -608,6 +610,7 @@ private fun RefreshPage(
     loading: Boolean,
     onPolicy: (RefreshPolicy) -> Unit,
     onRefresh: () -> Unit,
+    onSource: (RateSource, Boolean) -> Unit,
 ) {
     val policy = snapshot.refresh
     TwoPane(
@@ -632,33 +635,51 @@ private fun RefreshPage(
             }
         },
         second = {
-            Section("Состояние источников") {
+            Section("Источники курсов") {
                 CardBlock {
-                    listOf(RateSource.CBR, RateSource.MOEX, RateSource.YAHOO).forEach { source ->
-                        val status = snapshot.sources[source] ?: SourceStatus()
-                        val note = status.note.ifBlank {
-                            if (source == RateSource.CBR && snapshot.source == source) snapshot.published?.let { "Курс на ${RateMath.date(it)}" }.orEmpty() else ""
-                        }
-                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(source.title)
-                                if (note.isNotBlank()) Hint(note)
-                            }
-                            val (label, color) = when (status.health) {
-                                SourceHealth.OK -> "работает" to Color(0xFF7BE3A5)
-                                SourceHealth.PARTIAL -> "часть пар" to Color(0xFFFFC777)
-                                SourceHealth.FAILED -> "ошибка" to MaterialTheme.colorScheme.error
-                                SourceHealth.UNKNOWN -> "не проверялся" to MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                            Text(label, color = color, fontSize = 13.sp)
-                        }
+                    SourceChoice.all.forEach { source ->
+                        SourceRow(
+                            source = source,
+                            snapshot = snapshot,
+                            canTurnOff = SourceChoice.all.size - snapshot.sourcesOff.size > 1,
+                        ) { onSource(source, it) }
                     }
                 }
+                Hint("Отключённый источник пропадёт из выбора на вкладке «Курсы». Один всегда остаётся включённым.")
             }
             MainButton(if (loading) stringResource(R.string.refreshing) else "Обновить сейчас", Modifier.fillMaxWidth(), !loading, onRefresh)
             SettingsTransfer()
         },
     )
+}
+
+@Composable
+private fun SourceRow(source: RateSource, snapshot: Snapshot, canTurnOff: Boolean, onChecked: (Boolean) -> Unit) {
+    val on = source !in snapshot.sourcesOff
+    val status = snapshot.sources[source] ?: SourceStatus()
+    val published = snapshot.published?.takeIf { source == RateSource.CBR && snapshot.source == source }
+    val (label, color) = when {
+        !on -> "отключён" to MaterialTheme.colorScheme.onSurfaceVariant
+        status.health == SourceHealth.OK -> "работает" to Color(0xFF7BE3A5)
+        status.health == SourceHealth.PARTIAL -> "работает, но не для всех пар" to Color(0xFFFFC777)
+        status.health == SourceHealth.FAILED -> "ошибка" to MaterialTheme.colorScheme.error
+        else -> "ещё не проверялся" to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val enabled = !on || canTurnOff
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChecked)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(if (source == snapshot.source) "${source.title} · выбран" else source.title, fontSize = 14.sp)
+            Text(label, color = color, fontSize = 12.sp)
+            if (on && status.note.isNotBlank()) Hint(status.note)
+            else if (on && published != null) Hint("Курс на ${RateMath.date(published)}")
+        }
+        Switch(checked = on, onCheckedChange = null, enabled = enabled, colors = switchColors())
+    }
 }
 
 @Composable

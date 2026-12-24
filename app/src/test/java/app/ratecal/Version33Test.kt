@@ -84,6 +84,23 @@ class Version33Test {
             java.time.LocalTime.now().toSecondOfDay() / 60 < 1439)
     }
 
+    @Test fun moexWithoutTradesIsNotAFailure() {
+        val raw = """{"securities":{"columns":["SECID","FACEVALUE","FACEUNIT","CURRENCYID","PREVPRICE"],"data":[["USD000UTSTOM",1,"USD","RUB",83.2]]},
+            "marketdata":{"columns":["SECID","LAST"],"data":[["USD000UTSTOM",null]]}}"""
+        assertThrows(NoTradesException::class.java) { MoexClient.parse(raw) }
+        assertEquals("USD", MoexClient.baseCode("USD000UTSTOM", "USD", "RUB", 1.0))
+        assertNull(MoexClient.baseCode("USDRUB_TOM1D", "USD", "RUB", 1.0))
+        assertNull(MoexClient.baseCode("CNYRUBTODTOM", "CNY", "RUB", 1.0))
+    }
+
+    @Test fun sourcesCannotAllBeOff() {
+        assertEquals(setOf(RateSource.MOEX), SourceChoice.decode("MOEX,OLD"))
+        assertEquals(emptySet<RateSource>(), SourceChoice.decode("CBR,MOEX,YAHOO"))
+        assertEquals(emptySet<RateSource>(), SourceChoice.decode(null))
+        val off = setOf(RateSource.MOEX, RateSource.YAHOO)
+        assertEquals(off, SourceChoice.decode(SourceChoice.encode(off)))
+    }
+
     @Test fun statusRoundTrip() {
         val status = SourceStatus(SourceHealth.PARTIAL, "Нет данных: GBP/RUB")
         assertEquals(status, SourceStatus.decode(status.encode()))

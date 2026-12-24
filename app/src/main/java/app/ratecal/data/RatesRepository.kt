@@ -40,6 +40,15 @@ class RatesRepository(context: Context) {
         refresh()
     }
 
+    /** Hides a source from the choice. Turning off the current one moves on to the next enabled source. */
+    suspend fun setSourceEnabled(source: RateSource, enabled: Boolean) {
+        val before = store.readSnapshot()
+        val off = if (enabled) before.sourcesOff - source else before.sourcesOff + source
+        val next = SourceChoice.all.firstOrNull { it !in off } ?: return
+        store.writeSourcesOff(off)
+        if (before.source in off) setSource(next)
+    }
+
     suspend fun setFormat(format: DisplayFormat) {
         store.writeFormat(format)
         WidgetRenderer.updateAll(appContext)
@@ -118,7 +127,10 @@ class RatesRepository(context: Context) {
                 val history = if (reuse) emptyMap() else
                     RateHistory.load(source, pairs, values, before.history, book.series)
                 val status = when {
-                    missing.isNotEmpty() -> SourceStatus(SourceHealth.PARTIAL, "Нет данных: $missing")
+                    missing.isNotEmpty() -> SourceStatus(
+                        SourceHealth.PARTIAL,
+                        if (source == RateSource.MOEX) "На бирже нет сделок: $missing" else "Нет данных: $missing",
+                    )
                     else -> SourceStatus(SourceHealth.OK)
                 }
                 store.writeRefresh(source, book.rubPerUnit, book.previous, values, trends,
@@ -126,11 +138,17 @@ class RatesRepository(context: Context) {
                 RefreshResult.DONE
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
+            } catch (_: NoTradesException) {
+                // The last known rates stay on the screen.
+                store.writeError(source, "Сегодня на бирже ещё не было сделок", sourceFailed = false)
+                RefreshResult.DONE
             } catch (error: Exception) {
+                android.util.Log.w("RateCal", source.name, error)
                 val http = Regex("HTTP (\\d+)").matchEntire(error.message.orEmpty())?.groupValues?.get(1)?.toInt()
                 val recoverable = error is java.io.IOException && (http == null || http == 429 || http >= 500)
                 val message = when {
                     http != null -> "Источник ответил ошибкой $http"
+                    error is javax.net.ssl.SSLException -> "Телефон не доверяет сертификату источника"
                     recoverable -> "Нет связи с источником"
                     else -> "Источник не вернул подходящие котировки"
                 }

@@ -43,6 +43,10 @@ class RateCalViewModel(private val app: RateCalApp) : ViewModel() {
         viewModelScope.launch { app.repository.setSource(source) }
     }
 
+    fun setSourceEnabled(source: RateSource, enabled: Boolean) {
+        viewModelScope.launch { app.repository.setSourceEnabled(source, enabled) }
+    }
+
     fun setFormat(format: DisplayFormat) {
         viewModelScope.launch { app.repository.setFormat(format) }
     }

@@ -34,8 +34,10 @@ adb shell am start -W -n $P/app.ratecal.MainActivity
 sleep 15; shot live-cbr
 tap "Мосбиржа"; sleep 12; shot live-moex
 tap "Yahoo"; sleep 20; shot live-yahoo
-tap "Обновление"; shot live-status
-tap "Курсы"; sleep 2; tap "ЦБ РФ"; sleep 12
+tap "Обновление"; sleep 2; adb shell input swipe 540 1700 540 700 200; shot live-status
+tap "Yahoo · выбран"; sleep 10; shot sources-off
+tap "Курсы"; shot sources-rates
+tap "ЦБ РФ"; sleep 12
 for kind in "Общий" "Календарь" "Курсы"; do
   tap "Вид"; sleep 2; tap "$kind"; sleep 2
   for n in 1 2 3 4; do adb shell input swipe 540 1700 540 500 150; done

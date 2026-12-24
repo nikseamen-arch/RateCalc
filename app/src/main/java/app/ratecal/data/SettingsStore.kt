@@ -66,7 +66,8 @@ class SettingsStore(private val context: Context) {
     private val lookCalendarKey = stringPreferencesKey("look_calendar")
     private val lookRatesKey = stringPreferencesKey("look_rates")
     private val contrastKey = booleanPreferencesKey("auto_contrast")
-    private fun statusKey(source: RateSource) = stringPreferencesKey("status_" + source.name)
+    private fun statusKey(source: RateSource) = stringPreferencesKey("health_" + source.name)
+    private val sourcesOffKey = stringPreferencesKey("sources_off")
 
     suspend fun mergeWidgetStyles() {
         val manager = android.appwidget.AppWidgetManager.getInstance(context)
@@ -132,7 +133,13 @@ class SettingsStore(private val context: Context) {
                 prefs.remove(errorKey)
             }
             prefs[sourceKey] = source.name
+            // The source in use is never a disabled one.
+            prefs[sourcesOffKey] = SourceChoice.encode(SourceChoice.decode(prefs[sourcesOffKey]) - source)
         }
+    }
+
+    suspend fun writeSourcesOff(off: Set<RateSource>) {
+        context.rateCalStore.edit { prefs -> prefs[sourcesOffKey] = SourceChoice.encode(off) }
     }
 
     suspend fun writeFormat(format: DisplayFormat) {
@@ -184,7 +191,7 @@ class SettingsStore(private val context: Context) {
         todayKey,textKey,fontKey,scaleKey,weeksKey,weekStartKey,weekendsKey,decimalsKey,changeKey,intervalKey,
         wifiKey,nightKey,unlockKey,fromKey,untilKey,eventsPanelKey,eventsHourKey,eventsMinuteKey,eventsTomorrowKey,
         eventsRowsKey,eventsShowKey,eventsBirthdayKey,eventsReminderKey,eventsTimeKey,eventsDotsKey,
-        lookCombinedKey,lookCalendarKey,lookRatesKey,contrastKey) }
+        lookCombinedKey,lookCalendarKey,lookRatesKey,contrastKey,sourcesOffKey) }
 
     suspend fun exportSettings():String {
         val data = context.rateCalStore.data.first().asMap()
@@ -203,7 +210,7 @@ class SettingsStore(private val context: Context) {
                 prefs.remove(key)
                 val name = key.name
                 if(data.has(name)) when(key) {
-                    pairsKey,plateKey,fontKey,weekStartKey,changeKey,lookCombinedKey,lookCalendarKey,lookRatesKey ->
+                    pairsKey,plateKey,fontKey,weekStartKey,changeKey,lookCombinedKey,lookCalendarKey,lookRatesKey,sourcesOffKey ->
                         prefs[stringPreferencesKey(name)] = data.getString(name).also { require(it.length <= 1024) }
                     weekendsKey,wifiKey,nightKey,unlockKey,eventsPanelKey,eventsTomorrowKey,eventsShowKey,
                     eventsBirthdayKey,eventsReminderKey,eventsTimeKey,eventsDotsKey,contrastKey ->
@@ -214,7 +221,7 @@ class SettingsStore(private val context: Context) {
             decode(prefs)
         }
         // Goes through writeSource so that rates of the previous source are not shown under the new name.
-        if (source != null) writeSource(source)
+        writeSource(source ?: readSnapshot().source)
     }
 
     suspend fun writeLook(kind: WidgetKind, look: WidgetLook) {
@@ -344,6 +351,7 @@ class SettingsStore(private val context: Context) {
         return Snapshot(rows, updated, error, rowGapDp, appearance, source, format, refresh, events, agenda, history, looks,
             prefs[dateKey]?.takeIf { it.isNotBlank() },
             RateSource.entries.associateWith { SourceStatus.decode(prefs[statusKey(it)]) },
+            sourcesOff = SourceChoice.decode(prefs[sourcesOffKey]) - source,
             loaded = true)
     }
 

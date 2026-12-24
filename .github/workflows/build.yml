@@ -76,10 +76,10 @@ jobs:
           name: reports
           path: app/build/reports
 
-  # Slow emulator check, started by hand: Actions, Build, Run workflow
+  # Slow emulator check: for check-* branches, or by hand with Actions, Build, Run workflow
   smoke:
     needs: build
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'check-')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

@@ -16,7 +16,7 @@ data class QuoteBook(
     val series: Map<String, List<Pair<LocalDate, Double>>> = emptyMap(),
 )
 
-const val USER_AGENT = "RateCal/3.3 (Android)"
+const val USER_AGENT = "RateCal/3.3.1 (Android)"
 
 object QuoteClient {
     fun fetch(source: RateSource, codes: Set<String>): QuoteBook = when (source) {
@@ -72,6 +72,9 @@ internal object YahooClient {
     }
 }
 
+/** The exchange answered, but nothing has been traded yet today. */
+class NoTradesException : IllegalStateException("no trades")
+
 internal object MoexClient {
     // CNYRUB_TOM, USDRUB_TOM, EUR_RUB__TOM, USD000UTSTOM
     private val rubPair = Regex("^[A-Z]{3}_?(RUB|RUR)_{0,2}(TOD|TOM)$|^USD000(000TOD|UTSTOM)$")
@@ -126,7 +129,7 @@ internal object MoexClient {
             previous.remove(code)
             if (before.isFinite() && before > 0.0) previous[code] = before / unit
         }
-        if (current.isEmpty()) error("moex empty")
+        if (current.isEmpty()) throw NoTradesException()
         return QuoteBook(current, previous)
     }
 

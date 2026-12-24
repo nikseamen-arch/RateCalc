@@ -65,6 +65,19 @@ enum class RateSource {
     MOEX,
 }
 
+object SourceChoice {
+    /** Order in which sources are offered. */
+    val all: List<RateSource> = listOf(RateSource.CBR, RateSource.MOEX, RateSource.YAHOO)
+
+    /** Unknown names are skipped; if everything is off, everything is on: there must be something to choose. */
+    fun decode(raw: String?): Set<RateSource> {
+        val off = all.filter { it.name in raw.orEmpty().split(",") }.toSet()
+        return if (off.size == all.size) emptySet() else off
+    }
+
+    fun encode(off: Set<RateSource>): String = off.joinToString(",") { it.name }
+}
+
 enum class SourceHealth { UNKNOWN, OK, PARTIAL, FAILED }
 
 data class SourceStatus(
@@ -455,6 +468,7 @@ data class Snapshot(
     val looks: WidgetLooks = WidgetLooks(),
     val published: String? = null,
     val sources: Map<RateSource, SourceStatus> = emptyMap(),
+    val sourcesOff: Set<RateSource> = emptySet(),
     /** False only for the placeholder shown before the stored settings are read. */
     val loaded: Boolean = false,
 ) {
