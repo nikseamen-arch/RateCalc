@@ -76,8 +76,10 @@ jobs:
           name: reports
           path: app/build/reports
 
+  # Slow emulator check, started by hand: Actions, Build, Run workflow
   smoke:
     needs: build
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
