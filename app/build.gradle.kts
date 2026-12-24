@@ -21,9 +21,11 @@ android {
     val keystore = System.getenv("RATECAL_KEYSTORE")?.takeIf { it.isNotBlank() }
     if (keystore != null) signingConfigs.create("release") {
         storeFile = file(keystore)
-        storePassword = System.getenv("KEYSTORE_PASSWORD")
-        keyAlias = System.getenv("KEY_ALIAS")
-        keyPassword = System.getenv("KEY_PASSWORD")
+        fun secret(name: String) = System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
+        storePassword = secret("KEYSTORE_PASSWORD")
+        keyAlias = secret("KEY_ALIAS") ?: "ratecal"
+        // A PKCS12 store uses one password for both.
+        keyPassword = secret("KEY_PASSWORD") ?: storePassword
     }
 
     buildTypes {
