@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -75,6 +76,7 @@ fun LookPage(
 ) {
     var lightWall by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val pinUnsupported = stringResource(R.string.pin_unsupported)
     // The draft leads while this page is open; storing it must not make a moving slider jump back.
     var draft by remember(kind) { mutableStateOf(snapshot.looks.of(kind)) }
     val tone = draft.toned(snapshot.appearance)
@@ -169,7 +171,7 @@ fun LookPage(
                 MainButton("На главный экран", Modifier.weight(1.2f)) {
                     val manager = AppWidgetManager.getInstance(context)
                     if (!manager.isRequestPinAppWidgetSupported) {
-                        onNotice(context.getString(R.string.pin_unsupported))
+                        onNotice(pinUnsupported)
                         return@MainButton
                     }
                     val provider = when (kind) {
