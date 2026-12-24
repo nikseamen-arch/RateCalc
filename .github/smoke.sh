@@ -23,11 +23,17 @@ tabs() {
 }
 adb shell settings put global hide_error_dialogs 1
 # Live rates and the three widgets
-tap() { # text, optional occurrence
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true
-  adb pull -q /sdcard/u.xml u.xml >/dev/null 2>&1 || true
-  xy=$(python3 .github/find.py u.xml "$1" "${2:-0}") || { echo "::warning::no '$1' on screen"; return 0; }
-  adb shell input tap $xy
+tap() { # waits for the text to appear, the emulator is slow right after boot
+  for _ in 1 2 3 4 5 6; do
+    adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true
+    adb pull -q /sdcard/u.xml u.xml >/dev/null 2>&1 || true
+    if xy=$(python3 .github/find.py u.xml "$1" "${2:-0}" 2>/dev/null); then
+      adb shell input tap $xy
+      return 0
+    fi
+    sleep 4
+  done
+  echo "::warning::no '$1' on screen"
 }
 adb shell am force-stop $P
 adb shell am start -W -n $P/app.ratecal.MainActivity
