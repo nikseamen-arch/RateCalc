@@ -11,6 +11,9 @@ data class CbrBoard(
     val rubPerUnit: Map<String, Double>,
 )
 
+/** Rates of the publication that came before [published]. */
+data class CbrPrevious(val published: LocalDate, val rubPerUnit: Map<String, Double>)
+
 object CbrClient {
     private const val ENDPOINT = "https://www.cbr.ru/scripts/XML_daily.asp"
     private val requestDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
@@ -37,18 +40,41 @@ object CbrClient {
         }
     }
 
-    /** Today's board plus the previous CBR publication, skipping days that repeat the same date. */
-    fun fetchWithPrevious(): Pair<CbrBoard, CbrBoard> {
+    /** Today's board plus the rates of the publication before it; those are empty when they cannot be loaded. */
+    fun fetchWithPrevious(stored: CbrPrevious? = null): Pair<CbrBoard, Map<String, Double>> {
         val current = fetch()
-        var cursor = (current.date ?: LocalDate.now()).minusDays(1)
-        var previous = fetch(cursor)
-        repeat(6) {
-            val sameDay = previous.date != null && previous.date == current.date
-            if (!sameDay) return current to previous
-            cursor = cursor.minusDays(1)
-            previous = fetch(cursor)
+        return current to previousRates(current, stored) { day ->
+            try {
+                fetch(day)
+            } catch (error: Exception) {
+                android.util.Log.w("RateCal", "CBR previous day", error)
+                throw error
+            }
         }
-        return current to previous
+    }
+
+    /** Never fails: a missing previous day must not discard today's rates. */
+    internal fun previousRates(
+        current: CbrBoard,
+        stored: CbrPrevious?,
+        load: (LocalDate) -> CbrBoard,
+    ): Map<String, Double> {
+        val date = current.date ?: return emptyMap()
+        if (stored != null && stored.published == date && stored.rubPerUnit.isNotEmpty() &&
+            stored.rubPerUnit != current.rubPerUnit
+        ) return stored.rubPerUnit
+        var cursor = date
+        repeat(7) {
+            cursor = cursor.minusDays(1)
+            val board = try {
+                load(cursor)
+            } catch (_: Exception) {
+                return emptyMap()
+            }
+            // On days off the bank repeats a board under the same date.
+            if (board.date != null && board.date < date) return board.rubPerUnit
+        }
+        return emptyMap()
     }
 
     fun dynamic(currencyId: String, from: LocalDate, to: LocalDate): List<Pair<LocalDate, Double>> {

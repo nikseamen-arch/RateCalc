@@ -93,6 +93,14 @@ class SettingsStore(private val context: Context) {
 
     suspend fun readSnapshot(): Snapshot = decode(context.rateCalStore.data.first())
 
+    /** The stored CBR board to compare with, and the publication it belongs to. */
+    suspend fun readCbrPrevious(): CbrPrevious? {
+        val prefs = context.rateCalStore.data.first()
+        if ((prefs[sourceKey] ?: RateSource.CBR.name) != RateSource.CBR.name) return null
+        val published = runCatching { java.time.LocalDate.parse(prefs[dateKey].orEmpty()) }.getOrNull() ?: return null
+        return CbrPrevious(published, decodeDoubles(prefs[previousRubKey]))
+    }
+
     suspend fun writePairs(pairs: List<CurrencyPair>) {
         context.rateCalStore.edit { prefs ->
             prefs[pairsKey] = encodePairs(sanitize(pairs))
@@ -329,7 +337,7 @@ class SettingsStore(private val context: Context) {
             disabledIds = EventsRepository.ids(prefs[eventsDisabledKey]),
             enabledHiddenIds = EventsRepository.ids(prefs[eventsHiddenOnKey]),
         )
-        val agenda = if (EventsRepository.granted(context)) EventsRepository.decode(prefs[eventsCacheKey]) else emptyList()
+        val agenda = if (EventsRepository.granted(context)) EventsRepository.decode(prefs[eventsCacheKey]).filterNot { EventsRepository.ended(it) } else emptyList()
         val history = decodeHistory(prefs[historyKey])
         val looks = WidgetLooks(
             combined = WidgetLook.decode(prefs[lookCombinedKey], WidgetKind.COMBINED),

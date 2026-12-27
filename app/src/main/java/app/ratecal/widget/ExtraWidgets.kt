@@ -154,10 +154,14 @@ object RatesWidgetRenderer {
             for (id in ids) {
                 try {
                     manager.updateAppWidget(id, build(context, snapshot, id))
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    logFailure("rates", error)
                 }
             }
-        } catch (_: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            logFailure("rates", error)
         }
     }
 
@@ -248,10 +252,14 @@ object CalendarWidgetRenderer {
             for (id in ids) {
                 try {
                     manager.updateAppWidget(id, build(context, snapshot, id))
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    logFailure("calendar", error)
                 }
             }
-        } catch (_: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            logFailure("calendar", error)
         }
     }
 

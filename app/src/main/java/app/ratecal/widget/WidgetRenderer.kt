@@ -24,6 +24,11 @@ import app.ratecal.data.WeekStart
 import app.ratecal.data.WidgetFont
 import kotlin.math.roundToInt
 
+/** Without event titles or account names. */
+internal fun logFailure(widget: String, error: Exception) {
+    android.util.Log.w("RateCal", "widget $widget", error)
+}
+
 object WidgetRenderer {
     private val pairIds = intArrayOf(R.id.rate_pair_0, R.id.rate_pair_1, R.id.rate_pair_2, R.id.rate_pair_3, R.id.rate_pair_4, R.id.rate_pair_5)
     private val valueIds = intArrayOf(R.id.rate_value_0, R.id.rate_value_1, R.id.rate_value_2, R.id.rate_value_3, R.id.rate_value_4, R.id.rate_value_5)
@@ -66,11 +71,15 @@ object WidgetRenderer {
                 for (id in ids) {
                     try {
                         manager.updateAppWidget(id, build(context, snapshot, id))
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        logFailure("combined", error)
                     }
                 }
             }
-        } catch (_: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            logFailure("combined", error)
         }
         RatesWidgetRenderer.updateAll(context)
         CalendarWidgetRenderer.updateAll(context)

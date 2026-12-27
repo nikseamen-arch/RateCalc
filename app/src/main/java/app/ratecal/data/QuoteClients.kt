@@ -16,13 +16,13 @@ data class QuoteBook(
     val series: Map<String, List<Pair<LocalDate, Double>>> = emptyMap(),
 )
 
-const val USER_AGENT = "RateCal/3.3.1 (Android)"
+const val USER_AGENT = "RateCal/3.3.2 (Android)"
 
 object QuoteClient {
-    fun fetch(source: RateSource, codes: Set<String>): QuoteBook = when (source) {
+    fun fetch(source: RateSource, codes: Set<String>, cbrPrevious: CbrPrevious? = null): QuoteBook = when (source) {
         RateSource.CBR -> {
-            val (current, previous) = CbrClient.fetchWithPrevious()
-            QuoteBook(current.rubPerUnit, previous.rubPerUnit, current.date?.toString())
+            val (current, previous) = CbrClient.fetchWithPrevious(cbrPrevious)
+            QuoteBook(current.rubPerUnit, previous, current.date?.toString())
         }
         RateSource.YAHOO -> YahooClient.fetch(codes)
         RateSource.MOEX -> MoexClient.fetch()

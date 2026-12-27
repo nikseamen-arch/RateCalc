@@ -27,11 +27,31 @@ object CalendarSync {
     private var refresh: Job? = null
     private var observer: ContentObserver? = null
 
-    fun start(context: Context) {
+    /**
+     * Brings the observer and the background job in line with calendar access. Safe to call repeatedly.
+     * Returns true when watching has just begun, so the events need a first read.
+     */
+    @Synchronized
+    fun start(context: Context): Boolean {
         val app = context.applicationContext
-        watch(app)
-        schedule(app)
+        if (!EventsRepository.granted(app)) {
+            stop(app)
+            return false
+        }
+        val begun = watch(app)
+        // Scheduling the same id again would stop a job that is already running.
+        if (!scheduled(app)) schedule(app)
+        return begun
     }
+
+    private fun stop(context: Context) {
+        observer?.let { old -> runCatching { context.contentResolver.unregisterContentObserver(old) } }
+        observer = null
+        runCatching { context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID) }
+    }
+
+    private fun scheduled(context: Context): Boolean =
+        runCatching { context.getSystemService(JobScheduler::class.java)?.getPendingJob(JOB_ID) != null }.getOrDefault(false)
 
     fun schedule(context: Context) {
         if (!EventsRepository.granted(context)) return
@@ -48,7 +68,8 @@ object CalendarSync {
                 .setTriggerContentMaxDelay(4_000)
                 .build()
             scheduler.schedule(job)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            android.util.Log.w("RateCal", "calendar job", error)
         }
     }
 
@@ -61,20 +82,24 @@ object CalendarSync {
         }
     }
 
-    private fun watch(context: Context) {
-        if (observer != null) return
+    private fun watch(context: Context): Boolean {
+        if (observer != null) return false
         val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 nudge(context)
             }
         }
-        observer = obs
-        try {
-            val resolver = context.contentResolver
+        val resolver = context.contentResolver
+        return try {
             resolver.registerContentObserver(CalendarContract.Events.CONTENT_URI, true, obs)
             resolver.registerContentObserver(CalendarContract.Calendars.CONTENT_URI, true, obs)
-        } catch (_: Exception) {
-            observer = null
+            observer = obs
+            true
+        } catch (error: Exception) {
+            // The first of the two may already be registered.
+            runCatching { resolver.unregisterContentObserver(obs) }
+            android.util.Log.w("RateCal", "calendar observer", error)
+            false
         }
     }
 }

@@ -2,6 +2,7 @@ package app.ratecal.data
 
 import android.content.Context
 import app.ratecal.work.AutoRefresh
+import app.ratecal.work.CalendarSync
 import app.ratecal.work.MorningScheduler
 import app.ratecal.work.RefreshScheduler
 import app.ratecal.widget.WidgetRenderer
@@ -63,11 +64,14 @@ class RatesRepository(context: Context) {
     suspend fun setEvents(events: EventsPrefs) {
         store.writeEvents(events)
         MorningScheduler.apply(appContext, events)
-        refreshEvents()
+        // Access may have just been granted; the background job could not be set before that.
+        CalendarSync.start(appContext)
+        // The old list was built with other filters, so it is not kept if the read fails.
+        refreshEvents(keepOld = false)
     }
 
-    suspend fun refreshEvents(): Boolean {
-        val ok = loadEvents()
+    suspend fun refreshEvents(keepOld: Boolean = true): Boolean {
+        val ok = loadEvents(keepOld)
         WidgetRenderer.updateAll(appContext)
         return ok
     }
@@ -95,7 +99,7 @@ class RatesRepository(context: Context) {
         val restored = peek()
         RefreshScheduler.apply(appContext, restored.refresh)
         MorningScheduler.apply(appContext, restored.events)
-        refreshEvents()
+        refreshEvents(keepOld = false)
         refresh()
     }
 
@@ -112,7 +116,8 @@ class RatesRepository(context: Context) {
             loading.value = true
             try {
                 val pairs = before.rows.map { it.pair }
-                val book = QuoteClient.fetch(source, pairs.flatMap { listOf(it.base, it.quote) }.toSet())
+                val book = QuoteClient.fetch(source, pairs.flatMap { listOf(it.base, it.quote) }.toSet(),
+                    if (source == RateSource.CBR) store.readCbrPrevious() else null)
                 val values = LinkedHashMap<String, Double>()
                 val trends = LinkedHashMap<String, Trend>()
                 for (pair in pairs) {
@@ -161,10 +166,10 @@ class RatesRepository(context: Context) {
         }
     }
 
-    private suspend fun loadEvents(): Boolean = agenda.withLock {
+    private suspend fun loadEvents(keepOld: Boolean): Boolean = agenda.withLock {
         val prefs = store.readSnapshot().events
         val loaded = withContext(Dispatchers.IO) { EventsRepository.load(appContext, prefs) }
-        store.writeEventCache(loaded.orEmpty())
+        EventsRepository.cacheAfter(loaded, EventsRepository.granted(appContext), keepOld)?.let { store.writeEventCache(it) }
         loaded != null
     }
 }

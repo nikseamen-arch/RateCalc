@@ -31,7 +31,8 @@ object EventsRepository {
             CalendarContract.Calendars.VISIBLE,
         )
         val list = ArrayList<DeviceCalendar>()
-        context.contentResolver.query(uri, projection, null, null, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)?.use { cursor ->
+        // A list that could not be read is an error, not "no calendars": hidden ones must stay hidden.
+        requireNotNull(context.contentResolver.query(uri, projection, null, null, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)).use { cursor ->
             val id = cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID)
             val name = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
             val color = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_COLOR)
@@ -54,13 +55,29 @@ object EventsRepository {
         if (!granted(context)) return null
         val today = LocalDate.now()
         val end = if (prefs.includeTomorrow) today.plusDays(1) else today
-        return runCatching { query(context, prefs, today, end) }.getOrNull()?.filterNot { ended(it) }
+        return read(context, prefs, today, end)?.filterNot { ended(it) }
     }
 
     fun loadBetween(context: Context, prefs: EventsPrefs, start: LocalDate, end: LocalDate): List<CalEvent>? {
         if (!granted(context)) return null
-        return runCatching { query(context, prefs, start, end) }.getOrNull()
+        return read(context, prefs, start, end)
     }
+
+    /** What to store after a read; null keeps the last known events, which a failed read must not erase. */
+    internal fun cacheAfter(loaded: List<CalEvent>?, granted: Boolean, keepOld: Boolean): List<CalEvent>? = when {
+        loaded != null -> loaded
+        granted && keepOld -> null
+        else -> emptyList()
+    }
+
+    /** A calendar missing from the list is shown only if the user turned it on. */
+    internal fun unlisted(id: Long, name: String, color: Int): DeviceCalendar =
+        DeviceCalendar(id = id, name = name, color = color, account = "", visible = false)
+
+    private fun read(context: Context, prefs: EventsPrefs, start: LocalDate, end: LocalDate): List<CalEvent>? =
+        runCatching { query(context, prefs, start, end) }
+            .onFailure { android.util.Log.w("RateCal", "calendar read: " + it.javaClass.simpleName) }
+            .getOrNull()
 
     private fun query(
         context: Context,
@@ -95,15 +112,8 @@ object EventsRepository {
             val nameI = cursor.getColumnIndexOrThrow(CalendarContract.Instances.CALENDAR_DISPLAY_NAME)
             while (cursor.moveToNext()) {
                 val calendarId = cursor.getLong(calI)
-                val stored = known[calendarId]
-                val visible = stored?.visible ?: true
-                val calendar = stored ?: DeviceCalendar(
-                    id = calendarId,
-                    name = cursor.getString(nameI).orEmpty(),
-                    color = cursor.getInt(colorI),
-                    account = "",
-                    visible = visible,
-                )
+                val calendar = known[calendarId]
+                    ?: unlisted(calendarId, cursor.getString(nameI).orEmpty(), cursor.getInt(colorI))
                 if (!prefs.allows(calendar)) continue
                 val title = cursor.getString(titleI).orEmpty().ifBlank { "Без названия" }
                 val kind = prefs.kinds[calendar.id] ?: kindOf(calendar.name + " " + calendar.account.substringAfter("local.samsung", ""), title)

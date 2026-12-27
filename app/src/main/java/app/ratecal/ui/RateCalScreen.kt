@@ -165,7 +165,7 @@ fun RateCalScreen(viewModel: RateCalViewModel = rateCalViewModel(), openRates: I
         if (openRates > handledRates) page = Page.RATES
         handledRates = openRates
     }
-    LaunchedEffect(page, snapshot.loaded) {
+    LaunchedEffect(page, snapshot.loaded, calendarGranted) {
         if (page == Page.EVENTS && snapshot.loaded) {
             viewModel.reloadCalendars()
             if (!calendarGranted && latestEvents.panelEnabled) askCalendar = true

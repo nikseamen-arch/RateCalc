@@ -10,6 +10,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
 import app.ratecal.ui.RateCalScreen
 import app.ratecal.ui.RateCalTheme
+import app.ratecal.work.CalendarSync
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val openRates = mutableIntStateOf(0)
@@ -25,6 +29,15 @@ class MainActivity : ComponentActivity() {
             }
         }
         deliver(intent)
+    }
+
+    /** Calendar access can also be granted in the system settings, outside the app. */
+    override fun onResume() {
+        super.onResume()
+        val app = application as RateCalApp
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (CalendarSync.start(app)) app.repository.refreshEvents()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
