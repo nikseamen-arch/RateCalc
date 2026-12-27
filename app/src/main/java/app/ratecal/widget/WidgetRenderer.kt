@@ -22,6 +22,9 @@ import app.ratecal.data.Snapshot
 import app.ratecal.data.Trend
 import app.ratecal.data.WeekStart
 import app.ratecal.data.WidgetFont
+import app.ratecal.work.Latest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** Without event titles or account names. */
@@ -61,7 +64,28 @@ object WidgetRenderer {
 
 
 
-    suspend fun updateAll(context: Context) {
+    /**
+     * The only queue for drawing. Settings, events and the opened month are read inside it,
+     * so an older picture can never replace a newer one.
+     */
+    private val queue = Latest()
+
+    fun calendarChanged() = CalendarReads.invalidate()
+
+    suspend fun updateAll(context: Context) = withContext(Dispatchers.IO) {
+        queue.run {
+            drawAll(context)
+            RatesWidgetRenderer.drawAll(context)
+            CalendarWidgetRenderer.drawAll(context)
+        }
+    }
+
+    /** Redraws one month calendar after its month was changed. */
+    suspend fun updateMonth(context: Context, widgetId: Int) = withContext(Dispatchers.IO) {
+        queue.alone { CalendarWidgetRenderer.draw(context, intArrayOf(widgetId)) }
+    }
+
+    private suspend fun drawAll(context: Context) {
         try {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, RateCalWidgetProvider::class.java)
@@ -71,6 +95,8 @@ object WidgetRenderer {
                 for (id in ids) {
                     try {
                         manager.updateAppWidget(id, build(context, snapshot, id))
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
                     } catch (error: Exception) {
                         logFailure("combined", error)
                     }
@@ -81,11 +107,9 @@ object WidgetRenderer {
         } catch (error: Exception) {
             logFailure("combined", error)
         }
-        RatesWidgetRenderer.updateAll(context)
-        CalendarWidgetRenderer.updateAll(context)
     }
 
-    fun build(context: Context, snapshot: Snapshot, widgetId: Int = 0): RemoteViews {
+    private suspend fun build(context: Context, snapshot: Snapshot, widgetId: Int): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_ratecal)
         val openApp = PendingIntent.getActivity(
             context,
@@ -149,7 +173,7 @@ object WidgetRenderer {
         val visible = CalendarGrid.window(grid, appearance.weekCount)
         val month = java.time.YearMonth.now()
         val dots = if (!snapshot.events.showDots) emptyMap() else EventsRepository.dots(
-            EventsRepository.loadBetween(context, snapshot.events, month.atDay(1), month.atEndOfMonth()).orEmpty(),
+            CalendarReads.between(context, snapshot.events, month.atDay(1), month.atEndOfMonth()),
             month.atDay(1), month.atEndOfMonth(),
         )
         val weekendColumns = if (appearance.weekStart == WeekStart.SUNDAY) setOf(0, 6) else setOf(5, 6)

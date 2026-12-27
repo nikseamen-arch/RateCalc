@@ -10,22 +10,29 @@ import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.CalendarContract
 import app.ratecal.RateCalApp
 import app.ratecal.data.EventsRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object CalendarSync {
     // Far from the ids WorkManager hands out, which count up from zero.
     private const val JOB_ID = 1_900_077
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var refresh: Job? = null
-    private var observer: ContentObserver? = null
+    private const val HANDLED_FOR = 10_000L
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO +
+        CoroutineExceptionHandler { _, error -> android.util.Log.w("RateCal", "calendar change", error) })
+    @Volatile private var refresh: Job? = null
+    @Volatile private var refreshedAt = 0L
+    @Volatile private var observer: ContentObserver? = null
 
     /**
      * Brings the observer and the background job in line with calendar access. Safe to call repeatedly.
@@ -79,7 +86,15 @@ object CalendarSync {
         refresh = scope.launch {
             delay(600)
             (app as RateCalApp).repository.refreshEvents()
+            refreshedAt = SystemClock.elapsedRealtime()
         }
+    }
+
+    /** In a running app the observer reacts to the same change first; the job then has nothing to add. */
+    internal suspend fun handled(): Boolean {
+        if (observer == null) return false
+        refresh?.join()
+        return refreshedAt > 0 && SystemClock.elapsedRealtime() - refreshedAt < HANDLED_FOR
     }
 
     private fun watch(context: Context): Boolean {
@@ -105,21 +120,35 @@ object CalendarSync {
 }
 
 class CalendarSyncJob : JobService() {
+    // The system calls both methods on the main thread, and the end of the work is handled there too.
+    private var work: Job? = null
+
     override fun onStartJob(params: JobParameters): Boolean {
-        scope.launch {
+        work?.cancel()
+        work = scope.launch {
             try {
-                (applicationContext as RateCalApp).repository.refreshEvents()
-            } finally {
-                jobFinished(params, false)
-                CalendarSync.schedule(applicationContext)
+                withContext(Dispatchers.IO) {
+                    if (!CalendarSync.handled()) (applicationContext as RateCalApp).repository.refreshEvents()
+                }
+            } catch (cancelled: CancellationException) {
+                // Stopped by the system, which starts the job again by itself.
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("RateCal", "calendar job", error)
             }
+            jobFinished(params, false)
+            CalendarSync.schedule(applicationContext)
         }
         return true
     }
 
-    override fun onStopJob(params: JobParameters): Boolean = true
+    override fun onStopJob(params: JobParameters): Boolean {
+        work?.cancel()
+        work = null
+        return true
+    }
 
     private companion object {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     }
 }

@@ -50,6 +50,6 @@ class RateCalWidgetProvider : AppWidgetProvider() {
     }
 
     private companion object {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> android.util.Log.w("RateCal", "widget", error) })
     }
 }

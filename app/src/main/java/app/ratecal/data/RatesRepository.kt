@@ -72,6 +72,7 @@ class RatesRepository(context: Context) {
 
     suspend fun refreshEvents(keepOld: Boolean = true): Boolean {
         val ok = loadEvents(keepOld)
+        WidgetRenderer.calendarChanged()
         WidgetRenderer.updateAll(appContext)
         return ok
     }
@@ -168,7 +169,7 @@ class RatesRepository(context: Context) {
 
     private suspend fun loadEvents(keepOld: Boolean): Boolean = agenda.withLock {
         val prefs = store.readSnapshot().events
-        val loaded = withContext(Dispatchers.IO) { EventsRepository.load(appContext, prefs) }
+        val loaded = EventsRepository.load(appContext, prefs)
         EventsRepository.cacheAfter(loaded, EventsRepository.granted(appContext), keepOld)?.let { store.writeEventCache(it) }
         loaded != null
     }

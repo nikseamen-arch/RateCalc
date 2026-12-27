@@ -39,7 +39,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })
+private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> android.util.Log.w("RateCal", "widget", error) })
 
 class RatesWidgetProvider : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle) {
@@ -90,7 +90,7 @@ class MonthStepReceiver : android.content.BroadcastReceiver() {
         val pending = goAsync()
         widgetScope.launch {
             try {
-                CalendarWidgetRenderer.update(context.applicationContext, intArrayOf(id))
+                WidgetRenderer.updateMonth(context.applicationContext, id)
             } finally {
                 pending.finish()
             }
@@ -145,7 +145,7 @@ object RatesWidgetRenderer {
         )
     }
 
-    suspend fun updateAll(context: Context) {
+    suspend fun drawAll(context: Context) {
         try {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, RatesWidgetProvider::class.java))
@@ -239,12 +239,12 @@ object CalendarWidgetRenderer {
     private val eventTitles = (0 until 4).map { res("ctitle_$it") }
     private val eventSubs = (0 until 4).map { res("csub_$it") }
 
-    suspend fun updateAll(context: Context) {
+    suspend fun drawAll(context: Context) {
         val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, CalendarWidgetProvider::class.java))
-        update(context, ids)
+        draw(context, ids)
     }
 
-    suspend fun update(context: Context, ids: IntArray) {
+    suspend fun draw(context: Context, ids: IntArray) {
         if (ids.isEmpty()) return
         try {
             val snapshot = SettingsStore(context).readSnapshot()
@@ -252,6 +252,8 @@ object CalendarWidgetRenderer {
             for (id in ids) {
                 try {
                     manager.updateAppWidget(id, build(context, snapshot, id))
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     logFailure("calendar", error)
                 }
@@ -263,7 +265,7 @@ object CalendarWidgetRenderer {
         }
     }
 
-    private fun build(context: Context, snapshot: Snapshot, widgetId: Int): RemoteViews {
+    private suspend fun build(context: Context, snapshot: Snapshot, widgetId: Int): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_calendar)
         val look = snapshot.looks.calendar
         val appearance = look.toned(snapshot.appearance)
@@ -308,7 +310,7 @@ object CalendarWidgetRenderer {
             views.setViewPadding(id, 0, gap, 0, gap)
         }
         // The whole visible grid is loaded, so on the 31st the events of the 1st are there too.
-        val events = EventsRepository.loadBetween(context, snapshot.events, grid.first().day, grid.last().day).orEmpty()
+        val events = CalendarReads.between(context, snapshot.events, grid.first().day, grid.last().day)
         val dotsByDay = if (snapshot.events.showDots) EventsRepository.dots(events, month.atDay(1), month.atEndOfMonth()) else emptyMap()
         grid.forEachIndexed { index, cell ->
             views.setTextViewText(days[index], widgetText(cell.day.dayOfMonth.toString(), look.font, cell.day == today))

@@ -3,6 +3,7 @@ package app.ratecal.data
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.CancellationSignal
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 import java.time.Instant
@@ -11,8 +12,15 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object EventsRepository {
+    /** Broadcast receivers have about ten seconds for everything. */
+    private const val READ_TIMEOUT = 5_000L
     private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
     private val months = arrayOf("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
 
@@ -20,7 +28,7 @@ object EventsRepository {
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED
 
-    fun calendars(context: Context): List<DeviceCalendar> {
+    fun calendars(context: Context, signal: CancellationSignal? = null): List<DeviceCalendar> {
         if (!granted(context)) return emptyList()
         val uri = CalendarContract.Calendars.CONTENT_URI
         val projection = arrayOf(
@@ -32,7 +40,7 @@ object EventsRepository {
         )
         val list = ArrayList<DeviceCalendar>()
         // A list that could not be read is an error, not "no calendars": hidden ones must stay hidden.
-        requireNotNull(context.contentResolver.query(uri, projection, null, null, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)).use { cursor ->
+        requireNotNull(context.contentResolver.query(uri, projection, null, null, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, signal)).use { cursor ->
             val id = cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID)
             val name = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
             val color = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_COLOR)
@@ -51,14 +59,14 @@ object EventsRepository {
         return list
     }
 
-    fun load(context: Context, prefs: EventsPrefs): List<CalEvent>? {
+    suspend fun load(context: Context, prefs: EventsPrefs): List<CalEvent>? {
         if (!granted(context)) return null
         val today = LocalDate.now()
         val end = if (prefs.includeTomorrow) today.plusDays(1) else today
         return read(context, prefs, today, end)?.filterNot { ended(it) }
     }
 
-    fun loadBetween(context: Context, prefs: EventsPrefs, start: LocalDate, end: LocalDate): List<CalEvent>? {
+    suspend fun loadBetween(context: Context, prefs: EventsPrefs, start: LocalDate, end: LocalDate): List<CalEvent>? {
         if (!granted(context)) return null
         return read(context, prefs, start, end)
     }
@@ -74,21 +82,37 @@ object EventsRepository {
     internal fun unlisted(id: Long, name: String, color: Int): DeviceCalendar =
         DeviceCalendar(id = id, name = name, color = color, account = "", visible = false)
 
-    private fun read(context: Context, prefs: EventsPrefs, start: LocalDate, end: LocalDate): List<CalEvent>? =
-        runCatching { query(context, prefs, start, end) }
-            .onFailure { android.util.Log.w("RateCal", "calendar read: " + it.javaClass.simpleName) }
-            .getOrNull()
+    /** Off the main thread; a cancelled or too slow query is stopped in the calendar provider as well. */
+    private suspend fun read(context: Context, prefs: EventsPrefs, start: LocalDate, end: LocalDate): List<CalEvent>? =
+        withContext(Dispatchers.IO) {
+            coroutineScope {
+                val signal = CancellationSignal()
+                val guard = launch {
+                    try {
+                        delay(READ_TIMEOUT)
+                    } finally {
+                        signal.cancel()
+                    }
+                }
+                val result = runCatching { query(context, prefs, start, end, signal) }
+                    .onFailure { android.util.Log.w("RateCal", "calendar read: " + it.javaClass.simpleName) }
+                    .getOrNull()
+                guard.cancel()
+                result
+            }
+        }
 
     private fun query(
         context: Context,
         prefs: EventsPrefs,
         startDay: LocalDate,
         endDay: LocalDate,
+        signal: CancellationSignal,
     ): List<CalEvent> {
         val zone = ZoneId.systemDefault()
         val start = minOf(startDay.atStartOfDay(zone).toInstant().toEpochMilli(), startDay.toEpochDay()*86400000L)
         val end = maxOf(endDay.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), endDay.plusDays(1).toEpochDay()*86400000L)
-        val known = calendars(context).associateBy { it.id }
+        val known = calendars(context, signal).associateBy { it.id }
         val projection = arrayOf(
             CalendarContract.Instances.TITLE,
             CalendarContract.Instances.BEGIN,
@@ -102,7 +126,7 @@ object EventsRepository {
         android.content.ContentUris.appendId(builder, start)
         android.content.ContentUris.appendId(builder, end)
         val found = ArrayList<CalEvent>()
-        requireNotNull(context.contentResolver.query(builder.build(), projection, null, null, null)).use { cursor ->
+        requireNotNull(context.contentResolver.query(builder.build(), projection, null, null, null, signal)).use { cursor ->
             val titleI = cursor.getColumnIndexOrThrow(CalendarContract.Instances.TITLE)
             val beginI = cursor.getColumnIndexOrThrow(CalendarContract.Instances.BEGIN)
             val endI = cursor.getColumnIndexOrThrow(CalendarContract.Instances.END)
