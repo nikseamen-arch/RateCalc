@@ -7,17 +7,19 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import app.ratecal.RateCalApp
 import app.ratecal.data.RefreshPolicy
+import app.ratecal.data.RetryPause
+import app.ratecal.data.Route
 import app.ratecal.data.Snapshot
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalTime
 
 object AutoRefresh {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> android.util.Log.w("RateCal", error) })
+    private val wake = Latest()
     private var networkWatching = false
 
     fun watch(context: Context) {
@@ -38,27 +40,24 @@ object AutoRefresh {
     }
 
     /**
-     * Redraws the widgets at once and downloads rates if it is time.
-     * Broadcast receivers have only a few seconds, so the download is not waited for longer than that.
+     * Shows local data at once and hands the download over to WorkManager, which outlives a broadcast receiver.
+     * Signals that come together share one run.
      */
     suspend fun onWake(context: Context, newDay: Boolean = false) {
-        val repository = (context.applicationContext as RateCalApp).repository
-        repository.refreshEvents()
-        if (!shouldFetchRates(repository.peek(), newDay)) return
-        val download = scope.launch { repository.refresh(automatic = true, newDay = newDay) }
-        withTimeoutOrNull(7_000) { download.join() }
-    }
-
-    fun networkAllowed(context: Context, policy: RefreshPolicy): Boolean {
-        if (!policy.wifiOnly) return true
-        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        val network = manager.activeNetwork ?: return false
-        return manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val app = context.applicationContext as RateCalApp
+        wake.run { app.repository.refreshEvents() }
+        val snapshot = app.repository.peek()
+        if (shouldFetchRates(snapshot, newDay) && Route.choose(app, snapshot.refresh) != null) {
+            RefreshScheduler.runNow(app, newDay)
+        }
     }
 
     fun shouldFetchRates(snapshot: Snapshot, newDay: Boolean = false): Boolean {
         val policy = snapshot.refresh.normalized()
         if (policy.intervalMinutes <= 0) return false
+        // The upper bound covers a clock that was moved back.
+        val pause = (snapshot.retryAtMillis ?: 0L) - System.currentTimeMillis()
+        if (pause in 1..RetryPause.LONGEST) return false
         // With nothing to show yet, the night pause would only leave dashes until the morning.
         val updated = snapshot.updatedAtMillis ?: return true
         if (night(policy)) return false

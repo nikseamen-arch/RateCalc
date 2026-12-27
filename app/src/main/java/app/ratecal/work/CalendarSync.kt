@@ -85,8 +85,7 @@ object CalendarSync {
         refresh?.cancel()
         refresh = scope.launch {
             delay(600)
-            (app as RateCalApp).repository.refreshEvents()
-            refreshedAt = SystemClock.elapsedRealtime()
+            if ((app as RateCalApp).repository.refreshEvents()) refreshedAt = SystemClock.elapsedRealtime()
         }
     }
 

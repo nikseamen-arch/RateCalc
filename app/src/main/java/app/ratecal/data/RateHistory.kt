@@ -18,13 +18,14 @@ object RateHistory {
     )
 
     fun load(
+        route: Route,
         source: RateSource,
         pairs: List<CurrencyPair>,
         latest: Map<String, Double>,
         stored: Map<String, List<Double>>,
         series: Map<String, List<Pair<LocalDate, Double>>> = emptyMap(),
     ): Map<String, List<Double>> {
-        val fresh = if (source == RateSource.CBR) cbrSeries(pairs) else crossAll(series, pairs)
+        val fresh = if (source == RateSource.CBR) cbrSeries(route, pairs) else crossAll(series, pairs)
         return pairs.associate { pair ->
             val series = fresh[pair.label]?.takeIf { it.size >= 2 }
                 ?: latest[pair.label]?.let { RateHistory.upsert(stored[pair.label].orEmpty(), it) }
@@ -40,14 +41,14 @@ object RateHistory {
         return next.takeLast(8)
     }
 
-    private fun cbrSeries(pairs: List<CurrencyPair>): Map<String, List<Double>> {
+    private fun cbrSeries(route: Route, pairs: List<CurrencyPair>): Map<String, List<Double>> {
         val from = LocalDate.now().minusDays(12)
         val to = LocalDate.now()
         val codes = pairs.flatMap { listOf(it.base, it.quote) }.filter { it != "RUB" }.distinct()
         val series = HashMap<String, List<Pair<LocalDate, Double>>>()
         for (code in codes) {
             val id = cbrIds[code] ?: continue
-            val points = runCatching { CbrClient.dynamic(id, from, to) }.getOrDefault(emptyList())
+            val points = runCatching { CbrClient.dynamic(route, id, from, to) }.getOrDefault(emptyList())
             if (points.isNotEmpty()) series[code] = points
         }
         return crossAll(series, pairs)

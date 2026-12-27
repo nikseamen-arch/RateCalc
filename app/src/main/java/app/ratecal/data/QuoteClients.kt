@@ -2,8 +2,6 @@ package app.ratecal.data
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -19,13 +17,13 @@ data class QuoteBook(
 const val USER_AGENT = "RateCal/3.3.2 (Android)"
 
 object QuoteClient {
-    fun fetch(source: RateSource, codes: Set<String>, cbrPrevious: CbrPrevious? = null): QuoteBook = when (source) {
+    fun fetch(route: Route, source: RateSource, codes: Set<String>, cbrPrevious: CbrPrevious? = null): QuoteBook = when (source) {
         RateSource.CBR -> {
-            val (current, previous) = CbrClient.fetchWithPrevious(cbrPrevious)
+            val (current, previous) = CbrClient.fetchWithPrevious(route, cbrPrevious)
             QuoteBook(current.rubPerUnit, previous, current.date?.toString())
         }
-        RateSource.YAHOO -> YahooClient.fetch(codes)
-        RateSource.MOEX -> MoexClient.fetch()
+        RateSource.YAHOO -> YahooClient.fetch(route, codes)
+        RateSource.MOEX -> MoexClient.fetch(route)
     }
 }
 
@@ -33,7 +31,7 @@ object QuoteClient {
 internal object YahooClient {
     data class Quote(val price: Double, val previous: Double?, val closes: List<Pair<LocalDate, Double>>)
 
-    fun fetch(codes: Set<String>): QuoteBook {
+    fun fetch(route: Route, codes: Set<String>): QuoteBook {
         val current = LinkedHashMap<String, Double>()
         val previous = LinkedHashMap<String, Double>()
         val series = LinkedHashMap<String, List<Pair<LocalDate, Double>>>()
@@ -42,10 +40,12 @@ internal object YahooClient {
             if (code == "RUB") continue
             try {
                 val url = "https://query1.finance.yahoo.com/v8/finance/chart/${code}RUB=X?range=1mo&interval=1d"
-                val quote = parse(http(url)) ?: continue
+                val quote = parse(http(route, url)) ?: continue
                 current[code] = quote.price
                 quote.previous?.let { previous[code] = it }
                 series[code] = quote.closes
+            } catch (lost: WifiLostException) {
+                throw lost
             } catch (error: Exception) {
                 failure = error
             }
@@ -90,8 +90,8 @@ internal object MoexClient {
     /** "Tomorrow" settlement is where most of the trading happens, so it wins over "today". */
     fun rank(id: String): Int = if (id.endsWith("TOM")) 2 else 1
 
-    fun fetch(): QuoteBook = parse(
-        http("https://iss.moex.com/iss/engines/currency/markets/selt/boards/CETS/securities.json?iss.meta=off"),
+    fun fetch(route: Route): QuoteBook = parse(
+        http(route, "https://iss.moex.com/iss/engines/currency/markets/selt/boards/CETS/securities.json?iss.meta=off"),
     )
 
     fun parse(raw: String): QuoteBook {
@@ -145,8 +145,8 @@ internal object MoexClient {
     }
 }
 
-private fun http(url: String): String {
-    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+private fun http(route: Route, url: String): String {
+    val connection = route.open(url).apply {
         connectTimeout = 10_000
         readTimeout = 10_000
         setRequestProperty("User-Agent", USER_AGENT)

@@ -1,7 +1,5 @@
 package app.ratecal.data
 
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.charset.Charset
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -18,9 +16,9 @@ object CbrClient {
     private const val ENDPOINT = "https://www.cbr.ru/scripts/XML_daily.asp"
     private val requestDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
-    fun fetch(on: LocalDate? = null): CbrBoard {
+    fun fetch(route: Route, on: LocalDate? = null): CbrBoard {
         val target = if (on == null) ENDPOINT else "$ENDPOINT?date_req=${on.format(requestDate)}"
-        val connection = (URL(target).openConnection() as HttpURLConnection).apply {
+        val connection = route.open(target).apply {
             connectTimeout = 15_000
             readTimeout = 15_000
             instanceFollowRedirects = true
@@ -41,11 +39,11 @@ object CbrClient {
     }
 
     /** Today's board plus the rates of the publication before it; those are empty when they cannot be loaded. */
-    fun fetchWithPrevious(stored: CbrPrevious? = null): Pair<CbrBoard, Map<String, Double>> {
-        val current = fetch()
+    fun fetchWithPrevious(route: Route, stored: CbrPrevious? = null): Pair<CbrBoard, Map<String, Double>> {
+        val current = fetch(route)
         return current to previousRates(current, stored) { day ->
             try {
-                fetch(day)
+                fetch(route, day)
             } catch (error: Exception) {
                 android.util.Log.w("RateCal", "CBR previous day", error)
                 throw error
@@ -77,9 +75,9 @@ object CbrClient {
         return emptyMap()
     }
 
-    fun dynamic(currencyId: String, from: LocalDate, to: LocalDate): List<Pair<LocalDate, Double>> {
+    fun dynamic(route: Route, currencyId: String, from: LocalDate, to: LocalDate): List<Pair<LocalDate, Double>> {
         val url = "https://www.cbr.ru/scripts/XML_dynamic.asp?date_req1=${from.format(requestDate)}&date_req2=${to.format(requestDate)}&VAL_NM_RQ=$currencyId"
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+        val connection = route.open(url).apply {
             connectTimeout = 8_000
             readTimeout = 8_000
             instanceFollowRedirects = true

@@ -67,6 +67,7 @@ class SettingsStore(private val context: Context) {
     private val lookRatesKey = stringPreferencesKey("look_rates")
     private val contrastKey = booleanPreferencesKey("auto_contrast")
     private fun statusKey(source: RateSource) = stringPreferencesKey("health_" + source.name)
+    private fun retryKey(source: RateSource) = longPreferencesKey("retry_" + source.name)
     private val sourcesOffKey = stringPreferencesKey("sources_off")
 
     suspend fun mergeWidgetStyles() {
@@ -257,6 +258,7 @@ class SettingsStore(private val context: Context) {
     ) {
         context.rateCalStore.edit { prefs ->
             prefs[statusKey(source)] = status.encode()
+            prefs.remove(retryKey(source))
             if ((prefs[sourceKey] ?: RateSource.CBR.name) != source.name) return@edit
             prefs[rubKey] = encodeDoubles(rubPerUnit)
             prefs[previousRubKey] = encodeDoubles(previousRubPerUnit)
@@ -270,8 +272,9 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    suspend fun writeError(source: RateSource, message: String, sourceFailed: Boolean) {
+    suspend fun writeError(source: RateSource, message: String, sourceFailed: Boolean, retryAt: Long? = null) {
         context.rateCalStore.edit { prefs ->
+            if (retryAt != null) prefs[retryKey(source)] = retryAt
             if (sourceFailed) prefs[statusKey(source)] = SourceStatus(SourceHealth.FAILED, message).encode()
             if ((prefs[sourceKey] ?: RateSource.CBR.name) == source.name) prefs[errorKey] = message
         }
@@ -360,6 +363,7 @@ class SettingsStore(private val context: Context) {
             prefs[dateKey]?.takeIf { it.isNotBlank() },
             RateSource.entries.associateWith { SourceStatus.decode(prefs[statusKey(it)]) },
             sourcesOff = SourceChoice.decode(prefs[sourcesOffKey]) - source,
+            retryAtMillis = prefs[retryKey(source)],
             loaded = true)
     }
 

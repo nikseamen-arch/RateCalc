@@ -20,6 +20,20 @@ import kotlinx.coroutines.withContext
 
 enum class RefreshResult { DONE, SKIPPED, RETRY, ERROR }
 
+/** How long automatic updates leave a source alone. Updating by hand is never held back. */
+object RetryPause {
+    private const val MINUTE = 60_000L
+    const val NO_TRADES = 10 * MINUTE
+    const val LONGEST = 60 * MINUTE
+
+    fun after(http: Int?, recoverable: Boolean): Long = when {
+        !recoverable -> LONGEST
+        http != null -> 10 * MINUTE
+        // Usually a weak signal: worth another try soon.
+        else -> 2 * MINUTE
+    }
+}
+
 class RatesRepository(context: Context) {
     private val appContext = context.applicationContext
     private val store = SettingsStore(appContext)
@@ -109,15 +123,15 @@ class RatesRepository(context: Context) {
         network.withLock {
             val before = store.readSnapshot()
             val source = before.source
-            val allowed = AutoRefresh.networkAllowed(appContext, before.refresh)
-            if (!allowed || (automatic && !AutoRefresh.shouldFetchRates(before, newDay))) {
-                if (!automatic && !allowed) store.writeError(source, "Для обновления нужен Wi-Fi", sourceFailed = false)
+            val route = Route.choose(appContext, before.refresh)
+            if (route == null || (automatic && !AutoRefresh.shouldFetchRates(before, newDay))) {
+                if (!automatic && route == null) store.writeError(source, "Для обновления нужен Wi-Fi", sourceFailed = false)
                 return@withLock RefreshResult.SKIPPED
             }
             loading.value = true
             try {
                 val pairs = before.rows.map { it.pair }
-                val book = QuoteClient.fetch(source, pairs.flatMap { listOf(it.base, it.quote) }.toSet(),
+                val book = QuoteClient.fetch(route, source, pairs.flatMap { listOf(it.base, it.quote) }.toSet(),
                     if (source == RateSource.CBR) store.readCbrPrevious() else null)
                 val values = LinkedHashMap<String, Double>()
                 val trends = LinkedHashMap<String, Trend>()
@@ -131,7 +145,7 @@ class RatesRepository(context: Context) {
                 val reuse = source == RateSource.CBR && book.published != null &&
                     before.published == book.published && pairs.all { before.history[it.label].orEmpty().size >= 2 }
                 val history = if (reuse) emptyMap() else
-                    RateHistory.load(source, pairs, values, before.history, book.series)
+                    RateHistory.load(route, source, pairs, values, before.history, book.series)
                 val status = when {
                     missing.isNotEmpty() -> SourceStatus(
                         SourceHealth.PARTIAL,
@@ -146,8 +160,12 @@ class RatesRepository(context: Context) {
                 throw cancelled
             } catch (_: NoTradesException) {
                 // The last known rates stay on the screen.
-                store.writeError(source, "Сегодня на бирже ещё не было сделок", sourceFailed = false)
+                store.writeError(source, "Сегодня на бирже ещё не было сделок", sourceFailed = false,
+                    retryAt = System.currentTimeMillis() + RetryPause.NO_TRADES)
                 RefreshResult.DONE
+            } catch (_: WifiLostException) {
+                store.writeError(source, "Для обновления нужен Wi-Fi", sourceFailed = false)
+                RefreshResult.SKIPPED
             } catch (error: Exception) {
                 android.util.Log.w("RateCal", source.name, error)
                 val http = Regex("HTTP (\\d+)").matchEntire(error.message.orEmpty())?.groupValues?.get(1)?.toInt()
@@ -158,7 +176,8 @@ class RatesRepository(context: Context) {
                     recoverable -> "Нет связи с источником"
                     else -> "Источник не вернул подходящие котировки"
                 }
-                store.writeError(source, message, sourceFailed = true)
+                store.writeError(source, message, sourceFailed = true,
+                    retryAt = System.currentTimeMillis() + RetryPause.after(http, recoverable))
                 if (recoverable) RefreshResult.RETRY else RefreshResult.ERROR
             } finally {
                 loading.value = false

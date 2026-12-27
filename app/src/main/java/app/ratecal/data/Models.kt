@@ -469,6 +469,8 @@ data class Snapshot(
     val published: String? = null,
     val sources: Map<RateSource, SourceStatus> = emptyMap(),
     val sourcesOff: Set<RateSource> = emptySet(),
+    /** After a failed download the current source is not asked again by itself before this time. */
+    val retryAtMillis: Long? = null,
     /** False only for the placeholder shown before the stored settings are read. */
     val loaded: Boolean = false,
 ) {
