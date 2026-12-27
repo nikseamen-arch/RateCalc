@@ -76,10 +76,14 @@ adb shell input keyevent HOME
 sleep 2
 echo "running after kill: $(adb shell pidof $P || echo no)"
 event "$OPEN" Added 30 || true
-sleep 20; shot home-4
+sleep 20
+echo "running after the event: $(adb shell pidof $P || echo no)"
+# HOME opened the first page, the widgets are on the next two
+adb shell input swipe 900 1000 100 1000 200; shot home-4
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb pull -q /sdcard/u.xml shots/home-4.xml || true
-adb shell input swipe 100 1000 900 1000 200; shot home-5
+adb shell input swipe 900 1000 100 1000 200; shot home-5
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb pull -q /sdcard/u.xml shots/home-5.xml || true
+grep -q Added shots/home-4.xml shots/home-5.xml || { echo "::error::The closed app missed a new event"; exit 1; }
 if grep -l SECRET shots/*.xml; then echo "::error::An event of a hidden calendar is shown"; exit 1; fi
 tabs phone 190
 adb shell wm size 2000x1900
