@@ -1038,7 +1038,7 @@ private fun SettingsTransfer() {
                             (context.applicationContext as RateCalApp).repository.restore(raw)
                         }
                         "Настройки загружены"
-                    }.getOrDefault("Проверьте формат файла RateCal")
+                    }.getOrElse { (it as? app.ratecal.data.ImportException)?.message ?: "Проверьте формат файла RateCal" }
                 }
             }) { Text("Загрузить") } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Отмена") } })

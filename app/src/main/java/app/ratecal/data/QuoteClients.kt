@@ -14,7 +14,7 @@ data class QuoteBook(
     val series: Map<String, List<Pair<LocalDate, Double>>> = emptyMap(),
 )
 
-const val USER_AGENT = "RateCal/3.3.2 (Android)"
+const val USER_AGENT = "RateCal/3.4 (Android)"
 
 object QuoteClient {
     fun fetch(route: Route, source: RateSource, codes: Set<String>, cbrPrevious: CbrPrevious? = null): QuoteBook = when (source) {

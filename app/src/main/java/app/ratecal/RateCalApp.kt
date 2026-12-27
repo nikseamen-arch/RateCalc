@@ -32,12 +32,18 @@ class RateCalApp : Application() {
             registerReceiver(UnlockReceiver(), filter)
         }
         CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> android.util.Log.w("RateCal",error.javaClass.simpleName) }).launch {
-            app.ratecal.data.SettingsStore(this@RateCalApp).mergeWidgetStyles()
-            RefreshScheduler.apply(this@RateCalApp, repository.peek().refresh)
-            MorningScheduler.apply(this@RateCalApp, repository.peek().events)
+            // Everything before "saved" must be set even if the stored settings cannot be read.
             MidnightScheduler.apply(this@RateCalApp)
+            try {
+                app.ratecal.data.SettingsStore(this@RateCalApp).mergeWidgetStyles()
+            } catch (error: java.io.IOException) {
+                android.util.Log.w("RateCal", "widget styles", error)
+            }
             CalendarSync.start(this@RateCalApp)
             AutoRefresh.watch(this@RateCalApp)
+            val saved = repository.peek()
+            RefreshScheduler.apply(this@RateCalApp, saved.refresh)
+            MorningScheduler.apply(this@RateCalApp, saved.events)
             AutoRefresh.onWake(this@RateCalApp)
         }
 

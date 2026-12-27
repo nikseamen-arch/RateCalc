@@ -15,6 +15,7 @@ import app.ratecal.RateCalApp
 import app.ratecal.data.EventsPrefs
 import app.ratecal.data.EventsRepository
 import app.ratecal.widget.WidgetRenderer
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -82,11 +83,13 @@ class MorningReceiver : BroadcastReceiver() {
             try {
                 val app = context.applicationContext as RateCalApp
                 if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-                    MorningScheduler.apply(context, app.repository.peek().events)
                     MidnightScheduler.apply(context)
                     CalendarSync.start(context)
+                    MorningScheduler.apply(context, app.repository.peek().events)
                     return@launch
                 }
+                // Tomorrow first: nothing that fails below may cost the next notification.
+                MorningScheduler.apply(context, app.repository.peek().events)
                 val fresh = app.repository.refreshEvents()
                 val snapshot = app.repository.peek()
                 val today = snapshot.agenda.filter { EventsRepository.dayOffset(it, LocalDate.now()) == 0 }
@@ -95,7 +98,6 @@ class MorningReceiver : BroadcastReceiver() {
                     "${event.title} · $time"
                 }
                 if (fresh && snapshot.events.morningEnabled && EventsRepository.granted(context)) DayNotifier.show(context, lines)
-                MorningScheduler.apply(context, snapshot.events)
             } finally {
                 pending.finish()
             }
@@ -103,7 +105,7 @@ class MorningReceiver : BroadcastReceiver() {
     }
 
     private companion object {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> android.util.Log.w("RateCal", "alarm", error) })
     }
 }
 
@@ -114,8 +116,8 @@ class DayChangedReceiver : BroadcastReceiver() {
             try {
                 val app = context.applicationContext as RateCalApp
                 MidnightScheduler.apply(context)
-                AutoRefresh.onWake(app, newDay = true)
                 MorningScheduler.apply(context, app.repository.peek().events)
+                AutoRefresh.onWake(app, newDay = true)
             } finally {
                 pending.finish()
             }
@@ -123,7 +125,7 @@ class DayChangedReceiver : BroadcastReceiver() {
     }
 
     private companion object {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> android.util.Log.w("RateCal", "alarm", error) })
     }
 }
 

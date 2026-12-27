@@ -1,6 +1,7 @@
 package app.ratecal.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -11,8 +12,13 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.delay
 
 private val Context.rateCalStore by preferencesDataStore(name = "ratecal")
+
+/** The file cannot be imported; [message] is shown to the user. */
+class ImportException(override val message: String) : IllegalArgumentException(message)
 
 class SettingsStore(private val context: Context) {
     private val dateKey = stringPreferencesKey("publication")
@@ -90,13 +96,36 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    fun snapshotFlow(): Flow<Snapshot> = context.rateCalStore.data.map(::decode)
+    /** A failed read is repeated; until it works the screen keeps what it already shows. */
+    fun snapshotFlow(): Flow<Snapshot> = context.rateCalStore.data.retryWhen { error, attempt ->
+        if (error !is java.io.IOException) return@retryWhen false
+        android.util.Log.w("RateCal", "settings read", error)
+        delay(((attempt + 1) * 500L).coerceAtMost(30_000L))
+        true
+    }.map(::decode)
 
-    suspend fun readSnapshot(): Snapshot = decode(context.rateCalStore.data.first())
+    /** Falls back to the last good snapshot, never to defaults: those could be saved over the real settings. */
+    suspend fun readSnapshot(): Snapshot = try {
+        decode(readPrefs()).also { lastGood = it }
+    } catch (error: java.io.IOException) {
+        android.util.Log.w("RateCal", "settings read", error)
+        lastGood ?: throw error
+    }
+
+    private suspend fun readPrefs(): Preferences {
+        repeat(2) { attempt ->
+            try {
+                return context.rateCalStore.data.first()
+            } catch (_: java.io.IOException) {
+                delay((attempt + 1) * 200L)
+            }
+        }
+        return context.rateCalStore.data.first()
+    }
 
     /** The stored CBR board to compare with, and the publication it belongs to. */
     suspend fun readCbrPrevious(): CbrPrevious? {
-        val prefs = context.rateCalStore.data.first()
+        val prefs = readPrefs()
         if ((prefs[sourceKey] ?: RateSource.CBR.name) != RateSource.CBR.name) return null
         val published = runCatching { java.time.LocalDate.parse(prefs[dateKey].orEmpty()) }.getOrNull() ?: return null
         return CbrPrevious(published, decodeDoubles(prefs[previousRubKey]))
@@ -128,23 +157,26 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun writeSource(source: RateSource) {
-        context.rateCalStore.edit { prefs ->
-            val old = prefs[sourceKey] ?: RateSource.CBR.name
-            if (old != source.name) {
-                for (key in listOf(rubKey,previousRubKey,valuesKey,trendsKey,historyKey,dateKey)) {
-                    val backup = stringPreferencesKey("cache_"+old+"_"+key.name)
-                    prefs[key]?.let { prefs[backup] = it }
-                    val saved = prefs[stringPreferencesKey("cache_"+source.name+"_"+key.name)]
-                    if (saved == null) prefs.remove(key) else prefs[key] = saved
-                }
-                prefs[updatedKey]?.let { prefs[longPreferencesKey("time_$old")] = it }
-                prefs[updatedKey] = prefs[longPreferencesKey("time_"+source.name)] ?: 0L
-                prefs.remove(errorKey)
+        context.rateCalStore.edit { prefs -> switchSource(prefs, source) }
+    }
+
+    /** Swaps the cached rates too, so that rates of one source are never shown under the name of another. */
+    private fun switchSource(prefs: MutablePreferences, source: RateSource) {
+        val old = prefs[sourceKey] ?: RateSource.CBR.name
+        if (old != source.name) {
+            for (key in listOf(rubKey,previousRubKey,valuesKey,trendsKey,historyKey,dateKey)) {
+                val backup = stringPreferencesKey("cache_"+old+"_"+key.name)
+                prefs[key]?.let { prefs[backup] = it }
+                val saved = prefs[stringPreferencesKey("cache_"+source.name+"_"+key.name)]
+                if (saved == null) prefs.remove(key) else prefs[key] = saved
             }
-            prefs[sourceKey] = source.name
-            // The source in use is never a disabled one.
-            prefs[sourcesOffKey] = SourceChoice.encode(SourceChoice.decode(prefs[sourcesOffKey]) - source)
+            prefs[updatedKey]?.let { prefs[longPreferencesKey("time_$old")] = it }
+            prefs[updatedKey] = prefs[longPreferencesKey("time_"+source.name)] ?: 0L
+            prefs.remove(errorKey)
         }
+        prefs[sourceKey] = source.name
+        // The source in use is never a disabled one.
+        prefs[sourcesOffKey] = SourceChoice.encode(SourceChoice.decode(prefs[sourcesOffKey]) - source)
     }
 
     suspend fun writeSourcesOff(off: Set<RateSource>) {
@@ -214,6 +246,8 @@ class SettingsStore(private val context: Context) {
         val data = org.json.JSONObject(raw)
         require(data.getInt("RateCal")==3)
         val source = if (data.has(sourceKey.name)) RateSource.valueOf(data.getString(sourceKey.name)) else null
+        if (data.has(pairsKey.name)) checkPairs(data.getString(pairsKey.name))
+        // One transaction: either the whole file is applied or nothing.
         context.rateCalStore.edit { prefs ->
             portable.forEach { key ->
                 prefs.remove(key)
@@ -227,10 +261,19 @@ class SettingsStore(private val context: Context) {
                     else -> prefs[intPreferencesKey(name)] = data.getInt(name)
                 }
             }
-            decode(prefs)
+            switchSource(prefs, source ?: decode(prefs).source)
         }
-        // Goes through writeSource so that rates of the previous source are not shown under the new name.
-        writeSource(source ?: readSnapshot().source)
+    }
+
+    internal companion object {
+        @Volatile private var lastGood: Snapshot? = null
+
+        fun checkPairs(raw: String) {
+            val labels = raw.split(",")
+            val pairs = labels.map { CurrencyPair.parseLabel(it) ?: throw ImportException("В файле неизвестная валютная пара") }
+            if (pairs.distinct().size != pairs.size) throw ImportException("В файле повторяются валютные пары")
+            if (pairs.size > CurrencyPair.MAX_PAIRS) throw ImportException("В файле больше ${CurrencyPair.MAX_PAIRS} валютных пар")
+        }
     }
 
     suspend fun writeLook(kind: WidgetKind, look: WidgetLook) {

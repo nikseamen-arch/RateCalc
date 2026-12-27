@@ -36,7 +36,11 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val app = application as RateCalApp
         lifecycleScope.launch(Dispatchers.IO) {
-            if (CalendarSync.start(app)) app.repository.refreshEvents()
+            try {
+                if (CalendarSync.start(app)) app.repository.refreshEvents()
+            } catch (error: java.io.IOException) {
+                android.util.Log.w("RateCal", "calendar", error)
+            }
         }
     }
 

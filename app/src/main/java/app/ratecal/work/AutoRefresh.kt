@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
@@ -32,7 +33,11 @@ object AutoRefresh {
         runCatching {
             manager.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    scope.launch { onWake(app) }
+                    scope.launch {
+                        // A new network becomes the active one a moment after this call.
+                        delay(1_500)
+                        onWake(app)
+                    }
                 }
             })
             networkWatching = true

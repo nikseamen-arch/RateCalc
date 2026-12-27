@@ -8,6 +8,7 @@ import app.ratecal.work.RefreshScheduler
 import app.ratecal.widget.WidgetRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -110,11 +111,14 @@ class RatesRepository(context: Context) {
     }
 
     suspend fun restore(raw: String) {
-        store.importSettings(raw)
-        val restored = peek()
-        RefreshScheduler.apply(appContext, restored.refresh)
-        MorningScheduler.apply(appContext, restored.events)
-        refreshEvents(keepOld = false)
+        // Leaving the screen must not stop halfway between the settings and their schedules.
+        withContext(NonCancellable) {
+            store.importSettings(raw)
+            val restored = peek()
+            RefreshScheduler.apply(appContext, restored.refresh)
+            MorningScheduler.apply(appContext, restored.events)
+            refreshEvents(keepOld = false)
+        }
         refresh()
     }
 
@@ -161,7 +165,7 @@ class RatesRepository(context: Context) {
             } catch (_: NoTradesException) {
                 // The last known rates stay on the screen.
                 store.writeError(source, "Сегодня на бирже ещё не было сделок", sourceFailed = false,
-                    retryAt = System.currentTimeMillis() + RetryPause.NO_TRADES)
+                    retryAt = pause(automatic, RetryPause.NO_TRADES))
                 RefreshResult.DONE
             } catch (_: WifiLostException) {
                 store.writeError(source, "Для обновления нужен Wi-Fi", sourceFailed = false)
@@ -177,7 +181,7 @@ class RatesRepository(context: Context) {
                     else -> "Источник не вернул подходящие котировки"
                 }
                 store.writeError(source, message, sourceFailed = true,
-                    retryAt = System.currentTimeMillis() + RetryPause.after(http, recoverable))
+                    retryAt = pause(automatic, RetryPause.after(http, recoverable)))
                 if (recoverable) RefreshResult.RETRY else RefreshResult.ERROR
             } finally {
                 loading.value = false
@@ -185,6 +189,10 @@ class RatesRepository(context: Context) {
             }
         }
     }
+
+    /** A failure of a manual update says nothing about the next automatic one, for example without a network. */
+    private fun pause(automatic: Boolean, millis: Long): Long? =
+        if (automatic) System.currentTimeMillis() + millis else null
 
     private suspend fun loadEvents(keepOld: Boolean): Boolean = agenda.withLock {
         val prefs = store.readSnapshot().events

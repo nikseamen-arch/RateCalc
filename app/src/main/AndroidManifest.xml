@@ -30,7 +30,7 @@
 
         <receiver
             android:name=".widget.RateCalWidgetProvider"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -42,7 +42,7 @@
 
         <receiver
             android:name=".widget.CalendarWidgetProvider"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/widget_calendar_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -54,7 +54,7 @@
 
         <receiver
             android:name=".widget.RatesWidgetProvider"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/widget_rates_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

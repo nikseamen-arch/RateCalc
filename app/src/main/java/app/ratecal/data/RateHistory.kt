@@ -64,8 +64,8 @@ object RateHistory {
     }
 
     private fun crossSeries(series: Map<String, List<Pair<LocalDate, Double>>>, pair: CurrencyPair): List<Double>? {
-        val base = points(series, pair.base) ?: return null
-        val quote = points(series, pair.quote) ?: return null
+        val base = points(series, pair.base, pair.quote) ?: return null
+        val quote = points(series, pair.quote, pair.base) ?: return null
         val days = base.keys.intersect(quote.keys).sorted()
         if (days.size < 2) return null
         return days.map { day ->
@@ -75,9 +75,10 @@ object RateHistory {
         }
     }
 
-    private fun points(series: Map<String, List<Pair<LocalDate, Double>>>, code: String): Map<LocalDate, Double>? {
+    /** The rouble is 1 on every day known for the [other] side of the pair. */
+    private fun points(series: Map<String, List<Pair<LocalDate, Double>>>, code: String, other: String): Map<LocalDate, Double>? {
         if (code == "RUB") {
-            val days = series.values.firstOrNull()?.map { it.first } ?: return null
+            val days = series[other]?.map { it.first } ?: return null
             return days.associateWith { 1.0 }
         }
         val list = series[code] ?: return null

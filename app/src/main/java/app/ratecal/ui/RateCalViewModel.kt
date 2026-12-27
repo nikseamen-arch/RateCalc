@@ -23,46 +23,57 @@ class RateCalViewModel(private val app: RateCalApp) : ViewModel() {
     private val calendarsState = MutableStateFlow<List<DeviceCalendar>>(emptyList())
     val calendars: StateFlow<List<DeviceCalendar>> = calendarsState
 
+    /** A full or failing storage must not close the app; the screen keeps showing the saved values. */
+    private fun act(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (error: java.io.IOException) {
+                android.util.Log.w("RateCal", "settings", error)
+            }
+        }
+    }
+
     fun reloadCalendars() {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { calendarsState.value = runCatching { EventsRepository.calendars(app) }.getOrDefault(emptyList()) }
     }
 
     fun setPairs(pairs: List<CurrencyPair>) {
-        viewModelScope.launch { app.repository.setPairs(pairs) }
+        act { app.repository.setPairs(pairs) }
     }
 
     fun setAppearance(appearance: Appearance) {
-        viewModelScope.launch { app.repository.setAppearance(appearance) }
+        act { app.repository.setAppearance(appearance) }
     }
 
     fun setLook(kind: WidgetKind, look: WidgetLook) {
-        viewModelScope.launch { app.repository.setLook(kind, look) }
+        act { app.repository.setLook(kind, look) }
     }
 
     fun setSource(source: RateSource) {
-        viewModelScope.launch { app.repository.setSource(source) }
+        act { app.repository.setSource(source) }
     }
 
     fun setSourceEnabled(source: RateSource, enabled: Boolean) {
-        viewModelScope.launch { app.repository.setSourceEnabled(source, enabled) }
+        act { app.repository.setSourceEnabled(source, enabled) }
     }
 
     fun setFormat(format: DisplayFormat) {
-        viewModelScope.launch { app.repository.setFormat(format) }
+        act { app.repository.setFormat(format) }
     }
 
     fun setPolicy(policy: RefreshPolicy) {
-        viewModelScope.launch { app.repository.setPolicy(policy) }
+        act { app.repository.setPolicy(policy) }
     }
 
     fun setEvents(events: EventsPrefs) {
-        viewModelScope.launch {
+        act {
             app.repository.setEvents(events)
             if (calendarsState.value.isEmpty()) reloadCalendars()
         }
     }
     fun refresh() {
-        viewModelScope.launch { app.repository.refresh() }
+        act { app.repository.refresh() }
     }
 
     companion object {
