@@ -3,6 +3,9 @@
 set -eu
 P=app.ratecal.stable
 mkdir -p shots
+# A slow emulator may report that its own System UI hangs; that window would cover the app
+adb shell settings put global hide_error_dialogs 1
+sleep 30
 adb install -r apk/*.apk
 adb shell pm grant $P android.permission.READ_CALENDAR
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
@@ -37,7 +40,6 @@ tabs() {
     i=$((i + 1))
   done
 }
-adb shell settings put global hide_error_dialogs 1
 # Live rates and the three widgets
 tap() { # waits for the text to appear, the emulator is slow right after boot
   for _ in 1 2 3 4 5 6; do
