@@ -13,8 +13,8 @@ android {
         applicationId = "app.ratecal.stable"
         minSdk = 26
         targetSdk = 36
-        versionCode = 36
-        versionName = "3.4"
+        versionCode = 37
+        versionName = "3.4.1"
     }
 
     // The key never lives in the repository: GitHub Actions restores it from secrets.
@@ -31,7 +31,8 @@ android {
     buildTypes {
         release {
             if (keystore != null) signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

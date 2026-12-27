@@ -7,6 +7,22 @@ adb install -r apk/*.apk
 adb shell pm grant $P android.permission.READ_CALENDAR
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb logcat -c
+# Calendars with events: one visible, one hidden whose events must never be shown
+SYNC='caller_is_syncadapter=true&account_name=test&account_type=LOCAL'
+calendar() { # name, visible
+  adb shell "content insert --uri 'content://com.android.calendar/calendars?$SYNC' --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:$1 --bind calendar_displayName:s:$1 --bind calendar_color:i:-16711936 --bind calendar_access_level:i:700 --bind ownerAccount:s:test --bind visible:i:$2 --bind sync_events:i:1"
+  adb shell "content query --uri content://com.android.calendar/calendars --projection _id:name" | tr -d '\r' | sed -n "s/.*_id=\([0-9]*\), name=$1\$/\1/p" | head -1
+}
+event() { # calendar id, title, start in minutes from now
+  local from=$(( ($(adb shell date +%s | tr -d '\r') + $3 * 60) * 1000 ))
+  adb shell "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$1 --bind title:s:$2 --bind dtstart:l:$from --bind dtend:l:$((from + 3600000)) --bind eventTimezone:s:UTC"
+}
+OPEN=$(calendar Work 1 | tail -1) || true
+HIDDEN=$(calendar Hidden 0 | tail -1) || true
+echo "calendars: open=$OPEN hidden=$HIDDEN"
+event "$OPEN" Meeting 90 || true
+event "$HIDDEN" SECRET 60 || true
+event "$OPEN" Tomorrow 1440 || true
 shot() { sleep 3; adb exec-out screencap -p > "shots/$1.png"; }
 tabs() {
   adb shell am force-stop $P
@@ -54,6 +70,17 @@ done
 adb shell input keyevent HOME; sleep 5; shot home-1
 adb shell input swipe 900 1000 100 1000 200; shot home-2
 adb shell input swipe 900 1000 100 1000 200; shot home-3
+# The app is not running: the background job has to notice the new event
+adb shell am kill $P
+adb shell input keyevent HOME
+sleep 2
+echo "running after kill: $(adb shell pidof $P || echo no)"
+event "$OPEN" Added 30 || true
+sleep 20; shot home-4
+adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb pull -q /sdcard/u.xml shots/home-4.xml || true
+adb shell input swipe 100 1000 900 1000 200; shot home-5
+adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb pull -q /sdcard/u.xml shots/home-5.xml || true
+if grep -l SECRET shots/*.xml; then echo "::error::An event of a hidden calendar is shown"; exit 1; fi
 tabs phone 190
 adb shell wm size 2000x1900
 tabs fold 190
