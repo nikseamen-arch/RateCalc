@@ -16,7 +16,7 @@ Android-приложение с виджетами: курсы валют и к�
 
 ## Сборка
 
-GitHub Actions собирает APK при каждой загрузке в `main`: **Actions → последний запуск → Artifacts → RateCal-apk**.
+GitHub Actions собирает APK при каждой загрузке в `main`: **Actions → последний запуск → Artifacts → RateCal-apk**. Новая версия сама появляется в [Releases](https://github.com/nikseamen-arch/RateCalc/releases).
 
 Нужны секреты репозитория: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 Сборка сверяет отпечаток сертификата и останавливается, если ключ другой.
@@ -25,7 +25,8 @@ GitHub Actions собирает APK при каждой загрузке в `mai
 
 1. В `app/build.gradle.kts` увеличить `versionCode` на 1 и поменять `versionName`.
 2. Дополнить `CHANGELOG.md`.
-3. Загрузить изменения в `main`.
+3. Обновить `RELEASE.md`: это описание выпуска.
+4. Непроверенное собирать в ветке `check-номер`. Загрузка в `main` с новым `versionName` **сразу публикует** APK в Releases.
 
 Файл ключа и пароль в репозиторий не добавлять.
 

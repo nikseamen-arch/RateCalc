@@ -15,6 +15,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: write
     env:
       # Certificate of RateCal 3.2. An APK signed with anything else cannot update it.
       CERT_SHA256: 74449026fc1fa16f79e2eb072f5981bac479069d0f28c7c2da89caa9364b335f
@@ -69,6 +71,19 @@ jobs:
         with:
           name: RateCal-apk
           path: out/*.apk
+
+      # A new versionName in main is published by itself. A version already released is never replaced.
+      - name: Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.key.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::notice::Version $version is already released, its APK is not changed. Raise versionCode and versionName for a new release."
+            exit 0
+          fi
+          gh release create "v$version" "out/RateCal-$version.apk" --target "$GITHUB_SHA" --title "RateCal $version" --notes-file RELEASE.md
 
       # Turns obfuscated crash reports of this very build back into class names
       - uses: actions/upload-artifact@v4
