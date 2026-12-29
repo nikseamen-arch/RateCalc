@@ -14,6 +14,7 @@ import app.ratecal.data.EventsPrefs
 import app.ratecal.data.EventsRepository
 import app.ratecal.data.WidgetKind
 import app.ratecal.data.WidgetLook
+import app.ratecal.data.YieldPrefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -60,6 +61,10 @@ class RateCalViewModel(private val app: RateCalApp) : ViewModel() {
 
     fun setFormat(format: DisplayFormat) {
         act { app.repository.setFormat(format) }
+    }
+
+    fun setYield(prefs: YieldPrefs) {
+        act { app.repository.setYield(prefs) }
     }
 
     fun setPolicy(policy: RefreshPolicy) {

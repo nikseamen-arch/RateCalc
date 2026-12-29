@@ -73,6 +73,7 @@ fun LookPage(
     select: (WidgetKind) -> Unit,
     onLook: (WidgetKind, WidgetLook) -> Unit,
     onNotice: (String) -> Unit,
+    onLock: () -> Unit,
 ) {
     var lightWall by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -108,6 +109,7 @@ fun LookPage(
                 Spacer(Modifier.width(6.dp))
                 Pill("Светлые", lightWall) { lightWall = true }
             }
+            LockEntry(onLock)
         },
         second = {
             Section("Подложка") {

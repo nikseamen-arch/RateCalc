@@ -144,6 +144,7 @@ fun RateCalScreen(viewModel: RateCalViewModel = rateCalViewModel(), openRates: I
     // Saveable: folding or unfolding the phone recreates the screen.
     var page by rememberSaveable { mutableStateOf(Page.RATES) }
     var previewKind by rememberSaveable { mutableStateOf(WidgetKind.COMBINED) }
+    var lockPage by rememberSaveable { mutableStateOf(false) }
     var askCalendar by rememberSaveable { mutableStateOf(false) }
     var askTime by rememberSaveable { mutableStateOf(false) }
     var handledRates by rememberSaveable { mutableIntStateOf(0) }
@@ -162,7 +163,10 @@ fun RateCalScreen(viewModel: RateCalViewModel = rateCalViewModel(), openRates: I
         else notice = "Уведомления запрещены. Разрешить их можно в настройках приложения."
     }
     LaunchedEffect(openRates) {
-        if (openRates > handledRates) page = Page.RATES
+        if (openRates > handledRates) {
+            page = Page.RATES
+            lockPage = false
+        }
         handledRates = openRates
     }
     LaunchedEffect(page, snapshot.loaded, calendarGranted) {
@@ -178,7 +182,7 @@ fun RateCalScreen(viewModel: RateCalViewModel = rateCalViewModel(), openRates: I
                 Page.entries.forEach { item ->
                     NavigationBarItem(
                         selected = item == page,
-                        onClick = { page = item; notice = null },
+                        onClick = { page = item; lockPage = false; notice = null },
                         icon = { Icon(painterResource(item.icon), contentDescription = null, modifier = Modifier.size(24.dp)) },
                         label = { Text(item.title, fontSize = 11.sp, maxLines = 1, softWrap = false) },
                         colors = NavigationBarItemDefaults.colors(
@@ -210,13 +214,20 @@ fun RateCalScreen(viewModel: RateCalViewModel = rateCalViewModel(), openRates: I
                         onFormat = viewModel::setFormat,
                         onPairs = viewModel::setPairs,
                     )
-                    Page.LOOK -> LookPage(
+                    Page.LOOK -> if (lockPage) LockPage(
+                        snapshot = snapshot,
+                        kind = previewKind,
+                        wide = wide,
+                        onChange = viewModel::setYield,
+                        onBack = { lockPage = false },
+                    ) else LookPage(
                         snapshot = snapshot,
                         kind = previewKind,
                         wide = wide,
                         select = { previewKind = it },
                         onLook = viewModel::setLook,
                         onNotice = { notice = it },
+                        onLock = { lockPage = true },
                     )
                     Page.COLORS -> ColorsPage(snapshot, previewKind, wide, viewModel::setAppearance)
                     Page.REFRESH -> RefreshPage(

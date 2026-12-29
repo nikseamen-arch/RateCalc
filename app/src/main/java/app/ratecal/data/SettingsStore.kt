@@ -75,6 +75,10 @@ class SettingsStore(private val context: Context) {
     private fun statusKey(source: RateSource) = stringPreferencesKey("health_" + source.name)
     private fun retryKey(source: RateSource) = longPreferencesKey("retry_" + source.name)
     private val sourcesOffKey = stringPreferencesKey("sources_off")
+    private val yieldMediaKey = booleanPreferencesKey("yield_media")
+    private val yieldModeKey = booleanPreferencesKey("yield_mode")
+    private val yieldLiveKey = booleanPreferencesKey("yield_live")
+    private val yieldLevelKey = intPreferencesKey("yield_level")
 
     suspend fun mergeWidgetStyles() {
         val manager = android.appwidget.AppWidgetManager.getInstance(context)
@@ -203,6 +207,16 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun writeYield(prefs: YieldPrefs) {
+        val clean = prefs.normalized()
+        context.rateCalStore.edit { stored ->
+            stored[yieldMediaKey] = clean.media
+            stored[yieldModeKey] = clean.mode
+            stored[yieldLiveKey] = clean.live
+            stored[yieldLevelKey] = clean.level
+        }
+    }
+
     suspend fun writeEvents(events: EventsPrefs) {
         context.rateCalStore.edit { prefs ->
             prefs[kindsKey] = events.kinds.entries.joinToString(",") { it.key.toString()+"="+it.value.name }
@@ -232,7 +246,8 @@ class SettingsStore(private val context: Context) {
         todayKey,textKey,fontKey,scaleKey,weeksKey,weekStartKey,weekendsKey,decimalsKey,changeKey,intervalKey,
         wifiKey,nightKey,unlockKey,fromKey,untilKey,eventsPanelKey,eventsHourKey,eventsMinuteKey,eventsTomorrowKey,
         eventsRowsKey,eventsShowKey,eventsBirthdayKey,eventsReminderKey,eventsTimeKey,eventsDotsKey,
-        lookCombinedKey,lookCalendarKey,lookRatesKey,contrastKey,sourcesOffKey) }
+        lookCombinedKey,lookCalendarKey,lookRatesKey,contrastKey,sourcesOffKey,
+        yieldMediaKey,yieldModeKey,yieldLiveKey,yieldLevelKey) }
 
     suspend fun exportSettings():String {
         val data = context.rateCalStore.data.first().asMap()
@@ -256,7 +271,8 @@ class SettingsStore(private val context: Context) {
                     pairsKey,plateKey,fontKey,weekStartKey,changeKey,lookCombinedKey,lookCalendarKey,lookRatesKey,sourcesOffKey ->
                         prefs[stringPreferencesKey(name)] = data.getString(name).also { require(it.length <= 1024) }
                     weekendsKey,wifiKey,nightKey,unlockKey,eventsPanelKey,eventsTomorrowKey,eventsShowKey,
-                    eventsBirthdayKey,eventsReminderKey,eventsTimeKey,eventsDotsKey,contrastKey ->
+                    eventsBirthdayKey,eventsReminderKey,eventsTimeKey,eventsDotsKey,contrastKey,
+                    yieldMediaKey,yieldModeKey,yieldLiveKey ->
                         prefs[booleanPreferencesKey(name)] = data.getBoolean(name)
                     else -> prefs[intPreferencesKey(name)] = data.getInt(name)
                 }
@@ -407,6 +423,12 @@ class SettingsStore(private val context: Context) {
             RateSource.entries.associateWith { SourceStatus.decode(prefs[statusKey(it)]) },
             sourcesOff = SourceChoice.decode(prefs[sourcesOffKey]) - source,
             retryAtMillis = prefs[retryKey(source)],
+            yielding = YieldPrefs(
+                media = prefs[yieldMediaKey] ?: true,
+                mode = prefs[yieldModeKey] ?: true,
+                live = prefs[yieldLiveKey] ?: true,
+                level = prefs[yieldLevelKey] ?: 0,
+            ).normalized(),
             loaded = true)
     }
 

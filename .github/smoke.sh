@@ -87,9 +87,31 @@ adb shell input swipe 900 1000 100 1000 200; shot home-5
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb pull -q /sdcard/u.xml shots/home-5.xml || true
 grep -q Added shots/home-4.xml shots/home-5.xml || { echo "::error::The closed app missed a new event"; exit 1; }
 if grep -l SECRET shots/*.xml; then echo "::error::An event of a hidden calendar is shown"; exit 1; fi
+# A call is an ongoing notification of the "live" kind: the widgets hide while the phone is locked and then return
+adb shell cmd notification allow_listener $P/app.ratecal.work.LockWatch
+sleep 5
+adb shell am start -W -n $P/app.ratecal.MainActivity; sleep 8
+tap "Вид"; sleep 2; tap "Экран блокировки"; shot lock-page
+adb shell input keyevent HOME; sleep 2
+adb emu gsm call 5551234; sleep 6
+adb emu gsm accept 5551234; sleep 4
+adb shell input keyevent SLEEP; sleep 6
+adb shell input keyevent WAKEUP; sleep 3; shot lock-screen
+adb shell wm dismiss-keyguard; sleep 4
+adb shell input keyevent HOME; sleep 3; shot lock-after
+adb shell am start -W -n $P/app.ratecal.MainActivity; sleep 5
+adb shell input swipe 540 1700 540 500 200; shot lock-status
+adb emu gsm cancel 5551234 || true; sleep 3
+adb logcat -d > shots/lock.txt
+grep "widgets on the lock screen" shots/lock.txt || true
+grep -q "widgets on the lock screen: 0%" shots/lock.txt || { echo "::error::The widgets did not give way"; LOCKFAIL=1; }
+grep -q "widgets on the lock screen: 100%" shots/lock.txt || { echo "::error::The widgets did not come back"; LOCKFAIL=1; }
+if grep -E "ActionException|Error inflating|can't use method" shots/lock.txt; then echo "::error::The launcher refused the change"; LOCKFAIL=1; fi
+adb shell cmd notification disallow_listener $P/app.ratecal.work.LockWatch
 tabs phone 190
 adb shell wm size 2000x1900
 tabs fold 190
 adb shell wm size reset
 adb logcat -d > shots/logcat.txt
 if grep -A20 "FATAL EXCEPTION" shots/logcat.txt; then echo "::error::The app crashed"; exit 1; fi
+[ -z "${LOCKFAIL:-}" ] || exit 1

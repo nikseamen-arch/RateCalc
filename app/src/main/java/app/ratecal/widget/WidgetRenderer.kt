@@ -85,6 +85,11 @@ object WidgetRenderer {
         queue.alone { CalendarWidgetRenderer.draw(context, intArrayOf(widgetId)) }
     }
 
+    /** Changes how visible all widgets are, in turn with the drawing: an older picture cannot undo it. */
+    suspend fun veil(context: Context, percent: Int) = withContext(Dispatchers.IO) {
+        queue.alone { if (WidgetVeil.percent != percent) WidgetVeil.apply(context, percent) }
+    }
+
     private suspend fun drawAll(context: Context) {
         try {
             val manager = AppWidgetManager.getInstance(context)
@@ -94,7 +99,7 @@ object WidgetRenderer {
                 val snapshot = SettingsStore(context).readSnapshot()
                 for (id in ids) {
                     try {
-                        manager.updateAppWidget(id, build(context, snapshot, id))
+                        manager.updateAppWidget(id, WidgetVeil.bind(build(context, snapshot, id), R.id.widget_card))
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {

@@ -7,6 +7,7 @@
     <string name="widget_calendar_description">Месяц и ближайшие события</string>
     <string name="widget_rates_name">Курсы валют</string>
     <string name="widget_rates_description">Курсы, изменение и график за неделю</string>
+    <string name="lock_watch_name">RateCal: экран блокировки</string>
     <string name="today">Сегодня</string>
     <string name="updated_never">Ещё не обновлялось</string>
     <string name="updated_at">Обновлено %1$s</string>

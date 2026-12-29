@@ -13,8 +13,8 @@ android {
         applicationId = "app.ratecal.stable"
         minSdk = 26
         targetSdk = 36
-        versionCode = 37
-        versionName = "3.4.1"
+        versionCode = 38
+        versionName = "3.5"
     }
 
     // The key never lives in the repository: GitHub Actions restores it from secrets.
