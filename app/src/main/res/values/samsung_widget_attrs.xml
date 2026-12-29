@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Атрибуты виджетов экрана блокировки One UI. Samsung их не документирует: система читает их по имени.
+  targetHost: 1 главный экран, 2 экран блокировки и AOD, 4 внешний экран; у виджетов Samsung здесь 6.
+  widgetSize: 1 = 1×1 (tiny), 2 = 2×1 (small). widgetStyle: 1 цветной, 2 одноцветный.
+-->
+<resources>
+    <attr name="targetHost" format="integer" />
+    <attr name="widgetSize" format="integer" />
+    <attr name="widgetStyle" format="integer" />
+    <attr name="initialLayoutTiny" format="reference" />
+    <attr name="previewLayoutTiny" format="reference" />
+    <attr name="initialLayoutSmall" format="reference" />
+    <attr name="previewLayoutSmall" format="reference" />
+</resources>

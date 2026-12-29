@@ -830,6 +830,13 @@ private fun EventsPage(
             }
         },
         second = {
+            Section("Экран блокировки") {
+                CardBlock {
+                    Hint("Виджет «Дата и события»: удерживайте экран блокировки и нажмите на место под часами")
+                    SwitchRow("Скрывать названия", "Вместо названия — «Событие»", prefs.lockHideTitles) { onChange(prefs.copy(lockHideTitles = it)) }
+                    SwitchRow("Курс вместо даты", "Первая пара списка, когда нет событий", prefs.lockRate) { onChange(prefs.copy(lockRate = it)) }
+                }
+            }
             Section("Календари") {
                 CardBlock {
                     if (!granted) Hint("Сначала разрешите доступ к календарю")

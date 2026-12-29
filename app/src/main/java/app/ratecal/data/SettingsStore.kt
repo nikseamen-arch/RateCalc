@@ -64,6 +64,8 @@ class SettingsStore(private val context: Context) {
     private val eventsReminderKey = booleanPreferencesKey("events_reminder")
     private val eventsTimeKey = booleanPreferencesKey("events_time")
     private val eventsDotsKey = booleanPreferencesKey("events_dots")
+    private val lockHideKey = booleanPreferencesKey("lock_hide_titles")
+    private val lockRateKey = booleanPreferencesKey("lock_rate")
     private val eventsDisabledKey = stringPreferencesKey("events_disabled")
     private val eventsHiddenOnKey = stringPreferencesKey("events_hidden_on")
     private val eventsCacheKey = stringPreferencesKey("events_cache")
@@ -217,6 +219,8 @@ class SettingsStore(private val context: Context) {
             prefs[eventsReminderKey] = events.showReminders
             prefs[eventsTimeKey] = events.showTime
             prefs[eventsDotsKey] = events.showDots
+            prefs[lockHideKey] = events.lockHideTitles
+            prefs[lockRateKey] = events.lockRate
             prefs[eventsDisabledKey] = EventsRepository.joinIds(events.disabledIds)
             prefs[eventsHiddenOnKey] = EventsRepository.joinIds(events.enabledHiddenIds)
         }
@@ -232,7 +236,7 @@ class SettingsStore(private val context: Context) {
         todayKey,textKey,fontKey,scaleKey,weeksKey,weekStartKey,weekendsKey,decimalsKey,changeKey,intervalKey,
         wifiKey,nightKey,unlockKey,fromKey,untilKey,eventsPanelKey,eventsHourKey,eventsMinuteKey,eventsTomorrowKey,
         eventsRowsKey,eventsShowKey,eventsBirthdayKey,eventsReminderKey,eventsTimeKey,eventsDotsKey,
-        lookCombinedKey,lookCalendarKey,lookRatesKey,contrastKey,sourcesOffKey) }
+        lockHideKey,lockRateKey,lookCombinedKey,lookCalendarKey,lookRatesKey,contrastKey,sourcesOffKey) }
 
     suspend fun exportSettings():String {
         val data = context.rateCalStore.data.first().asMap()
@@ -256,7 +260,7 @@ class SettingsStore(private val context: Context) {
                     pairsKey,plateKey,fontKey,weekStartKey,changeKey,lookCombinedKey,lookCalendarKey,lookRatesKey,sourcesOffKey ->
                         prefs[stringPreferencesKey(name)] = data.getString(name).also { require(it.length <= 1024) }
                     weekendsKey,wifiKey,nightKey,unlockKey,eventsPanelKey,eventsTomorrowKey,eventsShowKey,
-                    eventsBirthdayKey,eventsReminderKey,eventsTimeKey,eventsDotsKey,contrastKey ->
+                    eventsBirthdayKey,eventsReminderKey,eventsTimeKey,eventsDotsKey,lockHideKey,lockRateKey,contrastKey ->
                         prefs[booleanPreferencesKey(name)] = data.getBoolean(name)
                     else -> prefs[intPreferencesKey(name)] = data.getInt(name)
                 }
@@ -380,6 +384,8 @@ class SettingsStore(private val context: Context) {
             showReminders = prefs[eventsReminderKey] ?: true,
             showTime = prefs[eventsTimeKey] ?: true,
             showDots = prefs[eventsDotsKey] ?: true,
+            lockHideTitles = prefs[lockHideKey] ?: false,
+            lockRate = prefs[lockRateKey] ?: false,
             disabledIds = EventsRepository.ids(prefs[eventsDisabledKey]),
             enabledHiddenIds = EventsRepository.ids(prefs[eventsHiddenOnKey]),
         )

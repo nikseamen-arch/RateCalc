@@ -423,6 +423,10 @@ data class EventsPrefs(
     val showReminders: Boolean = true,
     val showTime: Boolean = true,
     val showDots: Boolean = true,
+    /** Lock screen: anyone can read it, so titles may be replaced with a neutral word. */
+    val lockHideTitles: Boolean = false,
+    /** Lock screen: the first rate instead of the date while there are no events. */
+    val lockRate: Boolean = false,
     val disabledIds: Set<Long> = emptySet(),
     val enabledHiddenIds: Set<Long> = emptySet(),
     val kinds: Map<Long, EventKind> = emptyMap(),

@@ -5,6 +5,8 @@
     <string name="widget_description">Курсы выбранных валют и календарь текущего месяца</string>
     <string name="widget_calendar_name">Календарь</string>
     <string name="widget_calendar_description">Месяц и ближайшие события</string>
+    <string name="widget_lock_name">Дата и события</string>
+    <string name="widget_lock_description">Ближайшее событие, а без событий — дата</string>
     <string name="widget_rates_name">Курсы валют</string>
     <string name="widget_rates_description">Курсы, изменение и график за неделю</string>
     <string name="today">Сегодня</string>

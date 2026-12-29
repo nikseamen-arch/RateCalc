@@ -77,7 +77,13 @@ object WidgetRenderer {
             drawAll(context)
             RatesWidgetRenderer.drawAll(context)
             CalendarWidgetRenderer.drawAll(context)
+            LockWidgetRenderer.drawAll(context)
         }
+    }
+
+    /** Redraws only the lock screen widget when an event begins or ends. */
+    suspend fun updateLock(context: Context) = withContext(Dispatchers.IO) {
+        queue.alone { LockWidgetRenderer.drawAll(context) }
     }
 
     /** Redraws one month calendar after its month was changed. */

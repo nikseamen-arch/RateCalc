@@ -39,7 +39,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> android.util.Log.w("RateCal", "widget", error) })
+internal val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> android.util.Log.w("RateCal", "widget", error) })
 
 class RatesWidgetProvider : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle) {
@@ -401,7 +401,7 @@ private fun step(context: Context, widgetId: Int, dir: Int): PendingIntent {
     )
 }
 
-private fun openRates(context: Context): PendingIntent {
+internal fun openRates(context: Context): PendingIntent {
     val intent = Intent(context, MainActivity::class.java).apply {
         putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_RATES)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -409,13 +409,13 @@ private fun openRates(context: Context): PendingIntent {
     return PendingIntent.getActivity(context, 21, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }
 
-private fun openCalendar(context: Context, day: LocalDate): PendingIntent {
+internal fun openCalendar(context: Context, day: LocalDate, request: Int = 22): PendingIntent {
     val millis = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val intent = Intent(Intent.ACTION_VIEW).apply {
         data = Uri.parse("content://com.android.calendar/time/$millis")
         flags = Intent.FLAG_ACTIVITY_NEW_TASK
     }
-    return PendingIntent.getActivity(context, 22, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    return PendingIntent.getActivity(context, request, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }
 
 private fun spark(values: List<Double>, color: Int): Bitmap {

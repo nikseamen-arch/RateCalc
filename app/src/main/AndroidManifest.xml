@@ -64,6 +64,26 @@
                 android:resource="@xml/widget_rates_info" />
         </receiver>
 
+        <!-- Виден только в окне виджетов экрана блокировки One UI, см. res/xml/lock_info.xml -->
+        <receiver
+            android:name=".widget.LockWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_lock_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lock_info" />
+            <meta-data
+                android:name="samsung.appwidget.monotone.info"
+                android:resource="@xml/lock_info_oneui" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LockTickReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".widget.MonthStepReceiver"
             android:exported="false" />
