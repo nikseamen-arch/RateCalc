@@ -74,7 +74,7 @@ class LockPlanTest {
         assertEquals(listOf(null, "Завтра 10:00", "Врач", 1), evening.text())
         assertEquals(30, evening.day.dayOfMonth)
         assertEquals("29", face(at(29, 18), doctor, prefs = EventsPrefs(includeTomorrow = false)).number)
-        assertEquals("завтра день рождения", face(at(29, 18), whole("Анна", 30, EventKind.BIRTHDAY)).bottom)
+        assertEquals("ДР завтра", face(at(29, 18), whole("Анна", 30, EventKind.BIRTHDAY)).bottom)
         // Something is still ahead today.
         assertEquals("20:00", face(at(29, 18), doctor, timed("Ужин", at(29, 20), at(29, 21))).top)
     }

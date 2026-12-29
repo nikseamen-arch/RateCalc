@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import app.ratecal.R
@@ -107,6 +108,10 @@ internal object LockWidgetRenderer {
     private fun views(context: Context, face: LockFace): RemoteViews = RemoteViews(context.packageName, R.layout.widget_lock).apply {
         setViewVisibility(R.id.lock_number, if (face.number == null) View.GONE else View.VISIBLE)
         setTextViewText(R.id.lock_number, face.number.orEmpty())
+        // The cell is about 119×53 dp on a Fold; beside the number there is room only for small text.
+        val small = face.number != null
+        setTextViewTextSize(R.id.lock_top, TypedValue.COMPLEX_UNIT_DIP, if (small) 13f else 14f)
+        setTextViewTextSize(R.id.lock_bottom, TypedValue.COMPLEX_UNIT_DIP, if (small) 11f else 12.5f)
         setTextViewText(R.id.lock_top, face.top)
         setTextViewText(R.id.lock_bottom, face.bottom)
         setViewVisibility(R.id.lock_extra, if (face.extra > 0) View.VISIBLE else View.GONE)

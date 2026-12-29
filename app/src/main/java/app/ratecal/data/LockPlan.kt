@@ -91,7 +91,7 @@ object LockPlan {
     private fun birthday(event: CalEvent, day: String, extra: Int, prefs: EventsPrefs, date: LocalDate, until: Long): LockFace {
         if (prefs.lockHideTitles) return LockFace(null, day, "День рождения", extra, date, false, until)
         val named = listOf("рождения", "birthday").any { it in event.title.lowercase() }
-        val bottom = if (named) day else if (day == "Сегодня") "день рождения" else "завтра день рождения"
+        val bottom = if (named) day else if (day == "Сегодня") "день рождения" else "ДР завтра"
         return LockFace(null, event.title, bottom, extra, date, false, until)
     }
 

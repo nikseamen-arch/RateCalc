@@ -5,20 +5,20 @@
     android:layout_height="match_parent"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="8dp"
-    android:paddingEnd="8dp">
+    android:paddingStart="7dp"
+    android:paddingEnd="6dp">
 
     <TextView
         android:id="@+id/lock_number"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="6dp"
         android:fontFamily="sec"
         android:includeFontPadding="false"
         android:maxLines="1"
         android:text=""
         android:textColor="#FFFFFFFF"
-        android:textSize="34dp" />
+        android:textSize="28dp" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -43,7 +43,7 @@
                 android:maxLines="1"
                 android:text=""
                 android:textColor="#FFFFFFFF"
-                android:textSize="16dp"
+                android:textSize="13dp"
                 android:textStyle="bold" />
 
             <TextView
@@ -63,13 +63,13 @@
             android:id="@+id/lock_bottom"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:fontFamily="sec"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text=""
             android:textColor="#D9FFFFFF"
-            android:textSize="13dp" />
+            android:textSize="11dp" />
     </LinearLayout>
 </LinearLayout>
