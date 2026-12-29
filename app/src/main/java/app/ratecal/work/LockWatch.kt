@@ -47,6 +47,8 @@ data class LockStatus(
  */
 class LockWatch : NotificationListenerService() {
     private val seen = LinkedHashMap<String, BottomItem>()
+    /** "Do not disturb" is on. */
+    private var quiet = false
     private var registered = false
     /** Unlocked since the screen was last turned off. */
     private var present = false
@@ -65,6 +67,7 @@ class LockWatch : NotificationListenerService() {
     override fun onListenerConnected() {
         seen.clear()
         try {
+            quiet = BottomRule.quiet(currentInterruptionFilter)
             activeNotifications?.forEach(::note)
         } catch (error: RuntimeException) {
             Log.w("RateCal", "lock screen", error)
@@ -104,6 +107,13 @@ class LockWatch : NotificationListenerService() {
         if (sbn != null && seen.remove(sbn.key) != null) poke()
     }
 
+    override fun onInterruptionFilterChanged(interruptionFilter: Int) {
+        val now = BottomRule.quiet(interruptionFilter)
+        if (now == quiet) return
+        quiet = now
+        poke()
+    }
+
     override fun onListenerDisconnected() = close()
 
     override fun onDestroy() {
@@ -127,6 +137,9 @@ class LockWatch : NotificationListenerService() {
         else seen[sbn.key] = BottomItem(kind, sbn.packageName)
     }
 
+    private fun bottom(): List<BottomItem> =
+        if (quiet) seen.values + BottomItem(BottomKind.MODE, "«Не беспокоить»") else seen.values.toList()
+
     private fun awake() = getSystemService(PowerManager::class.java).isInteractive
 
     private fun locked(): Boolean {
@@ -140,7 +153,7 @@ class LockWatch : NotificationListenerService() {
             Log.w("RateCal", "lock screen", error)
             YieldPrefs()
         }
-        fun target() = prefs.visible(locked(), seen.values.mapNotNull { it.kind })
+        fun target() = prefs.visible(locked(), bottom().mapNotNull { it.kind })
         var next = target()
         // A player that changes the song may take its notification away for a moment.
         if (next > WidgetVeil.percent && locked()) {
@@ -160,7 +173,7 @@ class LockWatch : NotificationListenerService() {
         }
         state.value = LockStatus(
             connected = true,
-            items = seen.values.distinct().sortedBy { it.kind?.ordinal ?: BottomKind.entries.size },
+            items = bottom().distinct().sortedBy { it.kind?.ordinal ?: BottomKind.entries.size },
             changedAt = if (changed) System.currentTimeMillis() else state.value.changedAt,
             percent = next,
         )
@@ -173,6 +186,7 @@ class LockWatch : NotificationListenerService() {
         if (registered) unregisterReceiver(screen)
         registered = false
         seen.clear()
+        quiet = false
         state.value = LockStatus()
         val app = applicationContext
         scope.launch { WidgetRenderer.veil(app, 100) }

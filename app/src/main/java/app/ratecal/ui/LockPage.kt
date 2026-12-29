@@ -106,7 +106,7 @@ internal fun LockPage(snapshot: Snapshot, kind: WidgetKind, wide: Boolean, onCha
             Section("Уступать место внизу экрана") {
                 CardBlock {
                     SwitchRow("Плееру", "Музыка, радио, видео", granted && prefs.media) { change(prefs.copy(media = it)) }
-                    SwitchRow("Режиму Samsung", "Сон, вождение и другие", granted && prefs.mode) { change(prefs.copy(mode = it)) }
+                    SwitchRow("Режиму Samsung", "Сон, вождение и другие, «Не беспокоить»", granted && prefs.mode) { change(prefs.copy(mode = it)) }
                     SwitchRow("Таймеру, записи, звонку, маршруту", "«Живые» уведомления", granted && prefs.live) { change(prefs.copy(live = it)) }
                 }
             }

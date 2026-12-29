@@ -55,4 +55,9 @@ class Version35Test {
         assertEquals(30, YieldPrefs(level = 33).normalized().level)
         assertEquals(50, YieldPrefs(level = 900).normalized().level)
     }
+
+    @Test fun doNotDisturbTakesTheBottom() {
+        // NotificationManager: 0 unknown, 1 everything is let through, 2 priority, 3 silence, 4 alarms
+        assertEquals(listOf(false, false, true, true, true), (0..4).map(app.ratecal.data.BottomRule::quiet))
+    }
 }

@@ -34,6 +34,12 @@ object BottomRule {
     private const val MODES = "com.samsung.android.app.routines"
     private val liveApps = setOf("com.sec.android.app.clockpackage", "com.sec.android.app.voicenote")
 
+    /**
+     * "Do not disturb" is on. Samsung shows it at the bottom by itself, without a notification of the modes app.
+     * [filter] is one of NotificationManager.INTERRUPTION_FILTER_*: 1 is off, 0 is unknown.
+     */
+    fun quiet(filter: Int): Boolean = filter in 2..4
+
     fun kind(app: String, ongoing: Boolean, media: Boolean, promoted: Boolean, samsungLive: Boolean, call: Boolean): BottomKind? = when {
         media -> BottomKind.MEDIA
         app == MODES && (ongoing || samsungLive) -> BottomKind.MODE
