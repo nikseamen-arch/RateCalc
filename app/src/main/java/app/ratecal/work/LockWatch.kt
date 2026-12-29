@@ -127,9 +127,10 @@ class LockWatch : NotificationListenerService() {
         else seen[sbn.key] = BottomItem(kind, sbn.packageName)
     }
 
+    private fun awake() = getSystemService(PowerManager::class.java).isInteractive
+
     private fun locked(): Boolean {
-        val awake = getSystemService(PowerManager::class.java).isInteractive
-        return !awake || (!present && getSystemService(KeyguardManager::class.java).isKeyguardLocked)
+        return !awake() || (!present && getSystemService(KeyguardManager::class.java).isKeyguardLocked)
     }
 
     private suspend fun settle() {
@@ -148,7 +149,13 @@ class LockWatch : NotificationListenerService() {
         }
         val changed = next != WidgetVeil.percent
         if (changed) {
-            WidgetRenderer.veil(this, next)
+            when {
+                // Nobody sees the change on a dark screen, and it has to be ready before the screen lights up.
+                !awake() -> WidgetRenderer.veil(this, next)
+                // Home is already open: the widget comes back sooner.
+                !locked() -> WidgetRenderer.fade(this, next, 175)
+                else -> WidgetRenderer.fade(this, next, 350)
+            }
             Log.i("RateCal", "widgets on the lock screen: $next%")
         }
         state.value = LockStatus(

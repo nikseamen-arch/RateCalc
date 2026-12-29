@@ -3,6 +3,7 @@ package app.ratecal
 import app.ratecal.data.BottomKind
 import app.ratecal.data.BottomRule
 import app.ratecal.data.YieldPrefs
+import app.ratecal.widget.WidgetVeil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -40,6 +41,13 @@ class Version35Test {
         assertEquals(100, prefs.copy(media = false).visible(locked = true, bottom = media))
         assertEquals(15, prefs.copy(media = false).visible(locked = true, bottom = media + BottomKind.MODE))
         assertEquals(0, YieldPrefs().visible(locked = true, bottom = media))
+    }
+
+    @Test fun fadeEndsExactlyAtTheTarget() {
+        assertEquals(listOf(90, 80, 70, 60, 50, 40, 30, 20, 10, 0), WidgetVeil.steps(100, 0, 10))
+        assertEquals(100, WidgetVeil.steps(15, 100, 5).last())
+        assertEquals(listOf(100), WidgetVeil.steps(99, 100, 10))
+        assertEquals(emptyList<Int>(), WidgetVeil.steps(30, 30, 10))
     }
 
     @Test fun levelIsAlwaysOneOfTheOffered() {

@@ -30,6 +30,10 @@ internal object WidgetVeil {
         return views
     }
 
+    /** The way from one visibility to another in [count] even steps, without the start. */
+    fun steps(from: Int, to: Int, count: Int): List<Int> =
+        (1..count).map { from + (to - from) * it / count }.distinct().filter { it != from }
+
     /** Changes only the visibility: much faster than drawing the widgets again. */
     fun apply(context: Context, next: Int) {
         percent = next
