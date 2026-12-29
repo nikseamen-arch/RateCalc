@@ -153,7 +153,7 @@ object RatesWidgetRenderer {
             val snapshot = SettingsStore(context).readSnapshot()
             for (id in ids) {
                 try {
-                    manager.updateAppWidget(id, build(context, snapshot, id))
+                    manager.updateAppWidget(id, WidgetVeil.bind(build(context, snapshot, id), R.id.rates_card))
                 } catch (error: Exception) {
                     logFailure("rates", error)
                 }
@@ -251,7 +251,7 @@ object CalendarWidgetRenderer {
             val manager = AppWidgetManager.getInstance(context)
             for (id in ids) {
                 try {
-                    manager.updateAppWidget(id, build(context, snapshot, id))
+                    manager.updateAppWidget(id, WidgetVeil.bind(build(context, snapshot, id), R.id.cal_card))
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {

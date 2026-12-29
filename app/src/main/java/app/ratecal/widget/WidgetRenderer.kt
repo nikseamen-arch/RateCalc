@@ -91,6 +91,24 @@ object WidgetRenderer {
         queue.alone { CalendarWidgetRenderer.draw(context, intArrayOf(widgetId)) }
     }
 
+    /** Changes how visible all widgets are, in turn with the drawing: an older picture cannot undo it. */
+    suspend fun veil(context: Context, percent: Int) = withContext(Dispatchers.IO) {
+        queue.alone { if (WidgetVeil.percent != percent) WidgetVeil.apply(context, percent) }
+    }
+
+    /** The same over [millis]. A widget cannot run an animation of its own, so it gets a row of small changes. */
+    suspend fun fade(context: Context, percent: Int, millis: Long) {
+        if (Build.VERSION.SDK_INT < 31) return veil(context, percent)
+        val steps = WidgetVeil.steps(WidgetVeil.percent, percent, (millis / FADE_STEP).toInt().coerceAtLeast(1))
+        for (step in steps) {
+            val started = android.os.SystemClock.elapsedRealtime()
+            veil(context, step)
+            if (step != percent) kotlinx.coroutines.delay((FADE_STEP - (android.os.SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
+        }
+    }
+
+    private const val FADE_STEP = 35L
+
     private suspend fun drawAll(context: Context) {
         try {
             val manager = AppWidgetManager.getInstance(context)
@@ -100,7 +118,7 @@ object WidgetRenderer {
                 val snapshot = SettingsStore(context).readSnapshot()
                 for (id in ids) {
                     try {
-                        manager.updateAppWidget(id, build(context, snapshot, id))
+                        manager.updateAppWidget(id, WidgetVeil.bind(build(context, snapshot, id), R.id.widget_card))
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {

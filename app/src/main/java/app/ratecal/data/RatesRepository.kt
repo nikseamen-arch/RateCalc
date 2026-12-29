@@ -70,6 +70,11 @@ class RatesRepository(context: Context) {
         WidgetRenderer.updateAll(appContext)
     }
 
+    suspend fun setYield(prefs: YieldPrefs) {
+        store.writeYield(prefs)
+        app.ratecal.work.LockWatch.poke()
+    }
+
     suspend fun setPolicy(policy: RefreshPolicy) {
         val clean = policy.normalized()
         store.writePolicy(clean)
